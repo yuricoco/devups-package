@@ -2333,6 +2333,25 @@ Docker tourne : build de l'image, `composer install` dans le conteneur
 + acces depuis l'hote, `composer test`/`composer phpstan` dans le
 conteneur.
 
+**Alternative sans Docker verifiee** : en attendant Docker, diagnostic
+confirme et corrige via un binaire PHP autonome (hors systeme, hors
+admin) - voir README.md ("PHP systeme trop ancien, sans Docker").
+Resume de l'essai : `php-8.6.0-nts-Win32-vs18-x64.zip` (windows.php.net)
+ne demarre pas sur ce poste (`VCRUNTIME140.dll 14.44 incompatible avec
+14.51 requis`, build VS18 trop recent) ; `php-8.4.28-nts-Win32-vs17-x64.zip`
+fonctionne. `composer create-project --repository path` (mirroring de ce
+depot) + `php devups install` executes avec ce binaire 8.4.28 : schema
+Doctrine cree, migrations baselinees, admin initialise - **sans aucune
+erreur** `vendor/bin/doctrine`. Confirme le diagnostic : un `composer
+install` qui tourne sous un VRAI PHP >= 8.3 resout lui-meme une version
+de `symfony/console` compatible ; c'est un `vendor/` fige sous un PHP
+trop ancien via `--ignore-platform-req` qui reste casse, pas une
+limite du projet. PHP 8.4 fait aussi remonter des `E_DEPRECATED`
+nouveaux (parametres implicitement nullable, ex.
+`Lazyloading::initlazyloading()`) - inoffensifs (non bloquants, deja
+couverts par la CI PHP 8.4/8.5 verte) mais a nettoyer un jour pour
+un `declare(strict_types)`/typage plus propre (hors scope ici).
+
 ## Securite langue - ETAPE H
 
 ### H.1/H.2/H.3 - dv_valid_lang(), tests e2e et realpath : FAITS

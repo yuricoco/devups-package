@@ -41,13 +41,45 @@ directement depuis ce dépôt (sans publication), utiliser un repository local :
 composer create-project --repository '{"type":"path","url":"/chemin/vers/ce/depot"}' spacekola/devups:dev-master mon-projet
 ```
 
+### PHP système trop ancien, sans Docker : binaire PHP autonome
+
+Si le PHP du système est < 8.3 (ex. XAMPP figé en 8.2) et que Docker n'est
+pas une option sur ce poste, un simple binaire PHP ≥ 8.3 suffit - aucune
+installation système, aucun droit admin :
+
+1. Télécharger le **zip** (jamais les sources `.tar.gz`/`php-src`) depuis
+   https://windows.php.net/download/ - section de la version voulue, ligne
+   "Non Thread Safe x64", bouton "Zip" (ex. `php-8.4.28-nts-Win32-vs17-x64.zip`).
+2. Dézipper n'importe où hors du dépôt (ex. `C:\outils\php84\`).
+3. Copier `php.ini-development` en `php.ini`, puis décommenter
+   `extension_dir = "ext"` et `extension=` pour `mbstring`, `pdo_mysql`,
+   `gd`, `zip`, `intl`, `curl`, `openssl`, `fileinfo` (mêmes extensions
+   que la CI, `.github/workflows/tests.yml`).
+4. Utiliser ce binaire explicitement pour composer et `devups`, sans
+   toucher au PHP système :
+
+   ```bash
+   C:\outils\php84\php.exe C:\ProgramData\ComposerSetup\bin\composer.phar install
+   C:\outils\php84\php.exe devups install
+   C:\outils\php84\php.exe devups serve
+   ```
+
+Un `composer install`/`create-project` lancé sous ce vrai PHP ≥ 8.3
+résout le blocage classique (`vendor/bin/doctrine` ne parse pas sous un
+PHP trop ancien) en resolvant des versions de dépendances (ex.
+`symfony/console`) compatibles - contrairement à un `vendor/` déjà
+installé sous un PHP trop ancien via `--ignore-platform-req`, qui reste
+cassé tant qu'il n'est pas reconstruit. Vérifié de bout en bout (schéma
++ admin) sur PHP 8.4.28 - voir TODO.md.
+
 ### Installation avec Docker (optionnel)
 
 PHP ≥ 8.3 est requis (voir "Prérequis" ci-dessus). Si le PHP du système ne
 convient pas (version trop ancienne, ou simplement pour ne pas polluer le
 poste), `Dockerfile` + `docker-compose.yml` fournissent une alternative
-**isolée** - jamais une obligation, les deux installations (PHP natif ou
-Docker) restent possibles indépendamment, à chacun de choisir.
+**isolée** - jamais une obligation, les deux installations (PHP natif,
+binaire autonome ou Docker) restent possibles indépendamment, à chacun de
+choisir.
 
 ```bash
 cp config/constante.example.php config/constante.php
