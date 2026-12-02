@@ -2342,15 +2342,59 @@ ne demarre pas sur ce poste (`VCRUNTIME140.dll 14.44 incompatible avec
 fonctionne. `composer create-project --repository path` (mirroring de ce
 depot) + `php devups install` executes avec ce binaire 8.4.28 : schema
 Doctrine cree, migrations baselinees, admin initialise - **sans aucune
-erreur** `vendor/bin/doctrine`. Confirme le diagnostic : un `composer
-install` qui tourne sous un VRAI PHP >= 8.3 resout lui-meme une version
-de `symfony/console` compatible ; c'est un `vendor/` fige sous un PHP
-trop ancien via `--ignore-platform-req` qui reste casse, pas une
-limite du projet. PHP 8.4 fait aussi remonter des `E_DEPRECATED`
-nouveaux (parametres implicitement nullable, ex.
+erreur** `vendor/bin/doctrine`. PHP 8.4 fait aussi remonter des
+`E_DEPRECATED` nouveaux (parametres implicitement nullable, ex.
 `Lazyloading::initlazyloading()`) - inoffensifs (non bloquants, deja
 couverts par la CI PHP 8.4/8.5 verte) mais a nettoyer un jour pour
 un `declare(strict_types)`/typage plus propre (hors scope ici).
+
+**Fix derive dependances PHP 8.4 (vendor/ reel)** : en reconstruisant
+le `vendor/` reel de `backendv4` avec le binaire PHP 8.4.28 autonome,
+`vendor/composer/platform_check.php` (genere a chaque install/update,
+seuil = le PHP maximum exige par TOUS les paquets installes, pas
+seulement les dependances directes) exigeait `PHP_VERSION_ID >=
+80400`, alors que `composer.json` declare `"php": ">=8.3"`. Cause :
+7 paquets transitifs avaient derive vers des versions qui exigent
+PHP >= 8.4 (`symfony/console` v8.1.11 contient `Command.php:682` en
+syntaxe "new sans parentheses", valide seulement en PHP 8.4+ -
+`doctrine/orm`'s contrainte large `^5.4||^6.0||^7.0||^8.0` l'a
+laisse monter en 8.x ; meme phenomene en cascade sur
+`doctrine/collections`, `symfony/clock`, `symfony/string`,
+`symfony/translation`, `symfony/yaml`, `barcode-bakery/
+barcode-common`, puis `doctrine/instantiator` lors du relock complet).
+Corrige en ajoutant des contraintes EXPLICITES plus etroites dans
+`composer.json` (`symfony/console: ^7.4`, `symfony/string: ^7.2,<8.0`,
+`symfony/clock: ^7.0,<8.0`, `symfony/translation: ^7.0,<8.0`,
+`symfony/yaml: ^7.0,<8.0`, `doctrine/collections: ^2.2`,
+`barcode-bakery/barcode-common: ^7.0,<8.0`, `doctrine/instantiator:
+2.0.0` exact - la metadata packagist.org `/p2/*.json` pour
+`doctrine/instantiator` 2.1.0 annoncait `php: n/a`, mais le
+`composer.json` reellement installe de ce paquet exige `^8.4` :
+toujours verifier le fichier installe, pas seulement l'API
+packagist) puis `composer update --with-all-dependencies`. Resultat :
+`platform_check.php` exige maintenant exactement `PHP_VERSION_ID >=
+80300`, coherent avec le plancher declare. `composer test` (473
+tests, 1843 assertions, 2 incomplete inchanges, 0 echec) et
+`composer phpstan` (60 erreurs - baseline pre-existante inchangee)
+verts sous PHP 8.4.28. Pas de bump de plancher PHP, pas de nouvelle
+contrainte breaking pour les utilisateurs du paquet (toutes les
+versions pinnees restent dans les memes lignes majeures que celles
+deja attendues) - pas d'entree UPGRADE-8.0.md necessaire.
+
+**Correction d'un diagnostic precedent erronne** : le paragraphe
+"Alternative sans Docker verifiee" ci-dessus affirmait a l'origine
+qu'un `composer install` sous un VRAI PHP >= 8.3 resoudrait de lui-
+meme une version compatible de `symfony/console`, concluant que
+c'etait "un `vendor/` fige sous un PHP trop ancien via
+`--ignore-platform-req` qui reste casse, pas une limite du projet".
+C'etait INEXACT. `composer install` (pas `update`) sur le vrai
+`vendor/` repondait "Nothing to install, update or remove" : rien
+n'etait fige/corrompu. La vraie cause, documentee ci-dessus dans
+"Fix derive dependances PHP 8.4", est que `composer.lock` avait
+correctement resolu des versions de dependances TRANSITIVES qui
+exigent elles-memes PHP >= 8.4, alors que `composer.json` declare
+`>=8.3` - un vrai desaccord entre plancher declare et plancher
+effectif, pas une corruption.
 
 ## Securite langue - ETAPE H
 
