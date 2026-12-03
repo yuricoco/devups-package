@@ -4998,3 +4998,12 @@ defaut Docusaurus (a remplacer). Section Guides vide de contenu reel
 (scenarios identifies, pas rediges) - voir le backlog doc/tutoriel
 mentionne au fil du chantier v8.0 pour le contexte.
 
+**Branding officiel applique** : logo et favicon par defaut de
+Docusaurus remplaces par le pictogramme officiel Devups (vectorise en
+SVG a partir du PNG source) et palette Infima (couleurs primaires
+light/dark) recalculee depuis le rouge de marque extrait des fichiers
+fournis - `#DA3838` (contour du pictogramme), `#000000` et `#474848`
+(texte "DevUps" / sous-titre). Social card recomposee avec le logo
+horizontal complet. PNG sources conserves dans `docs-site/static/img/
+brand/`. Commit pousse sur `origin main` du depot `docs-site`.
+
