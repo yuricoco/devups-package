@@ -5007,3 +5007,20 @@ fournis - `#DA3838` (contour du pictogramme), `#000000` et `#474848`
 horizontal complet. PNG sources conserves dans `docs-site/static/img/
 brand/`. Commit pousse sur `origin main` du depot `docs-site`.
 
+**Page d'accueil et deux tomes supplementaires.** Landing page refaite
+(hero logo + "Un datacore, une ligne de commande et un projet
+fonctionnel.", points forts, concepts cles, dernieres mises a jour,
+logos partenaires `static/partners/`). Recherche en texte integral
+ajoutee (`@easyops-cn/docusaurus-search-local`, hors-ligne, sans
+compte Algolia). Prefixes "Tome N -" retires de l'affichage (sidebar/
+fil d'Ariane) - `npm run sync:reference` a ete adapte en consequence
+(ne nettoie plus que les 4 tomes generes, jamais tout `docs/
+reference/`, pour ne pas ecraser les tomes ecrits a la main). Deux
+tomes ajoutes a la reference, maintenus directement dans `docs-site`
+(pas generes depuis `tuto_doc/`, source distincte) : Tome 5 "L'ORM et
+le QueryBuilder" et Tome 6 "FrontController et API" (dont le moteur de
+lazyloading/Datatable) - contenu derive des guides internes
+`DEVUPS_TCHUTTE_ORM_DOC.md` et `DEVUPS_FRONTCONTROLLER_API_GUIDE.md`
+du projet `reader3ag`, reformate en admonitions Docusaurus et nettoye
+des references de process internes a ce projet.
+
