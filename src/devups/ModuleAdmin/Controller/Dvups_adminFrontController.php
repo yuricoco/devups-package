@@ -49,7 +49,7 @@ class Dvups_adminFrontController extends \Dvups_adminController
             $result = $dvups_admin->updatePassword($rawdata["admin"]["oldpwd"], $rawdata["admin"]["newpwd"]);
 
             if (!is_null($result) && $result == false) {
-                \Response::fail("error", "Mot de passe incorrecte!");
+                \Response::error("oldpwd", "Mot de passe incorrecte!");
                 return \Response::$data;
             }
         }

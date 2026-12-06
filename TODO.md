@@ -5139,3 +5139,80 @@ Envisager a terme de committer un `composer.lock` pour eviter que ce
 type de derive (deja rencontre une fois, voir commit `5066e31`) ne se
 reproduise silencieusement a chaque run.
 
+## Response - centralisation des reponses controleur (`\Response`)
+
+Demande dev : arreter de construire a la main, dans chaque action de
+controleur CRUD (admin + API front), le meme tableau
+`['success' => ..., 'error' => ..., 'detail' => ..., 'redirect' => ...]`
+- fastidieux et source d'incoherences (ex. `dvups_adminFrontController::
+updateAction()` passait une simple chaine comme "error", alors que le
+JS admin (`dform.js:binderror()`) iterait cette valeur avec
+`Object.keys()/Object.values()` en s'attendant a une map
+champ => message ; sur une chaine JS produit un decoupage
+caractere par caractere, un affichage illisible silencieux - bug
+latent corrige au passage).
+
+`\Response` (deja presente, `dclass/devups/Http/Response.php`, mais
+embryonnaire : un hack `varName()` par `debug_backtrace()` pour deviner
+le nom de variable appelant - jamais utilise en pratique -, et un
+second mode objet (`::success()->message()->json()`) completement mort
+dans le depot) est reprise comme point de centralisation unique,
+toujours sous forme de tableau statique `\Response::$data` retourne par
+l'action (jamais d'echo/die direct - `json_response()` reste pour
+`Api::run()`, classe legacy jamais instanciee ailleurs qu'en elle-meme).
+
+Nouvelle API, alignee sur ce que `dform.js` consomme deja :
+- `set($key, $value)` : cle libre (inchange, deja utilise par
+  `Controller::renderListView()` et plusieurs controleurs).
+- `message($detail)` : message generique (toast), sans faire echouer
+  la reponse.
+- `error($field, $message)` : marque `success = false` ET construit
+  `error[$field] = $message` - toujours une map, jamais une chaine
+  (corrige le bug ci-dessus).
+- `fail($detail = null)` : echec generique sans champ precis (`detail`
+  seul, jamais fusionne dans `error`) - c'est cette forme que
+  `Request::renderNotMonitored()` (voir section precedente) produit
+  deja en contexte API.
+- `redirect($url)` / `reload()` : flags consommes par
+  `dform.callbackcreate/callbackupdate` (redirection ou rechargement
+  apres succes).
+- `reset()` : remet `$data` a `['success' => true]` - necessaire entre
+  deux tests PHPUnit (le tableau statique survit sinon d'un test a
+  l'autre dans le meme process).
+
+Supprime (zero appelant trouve dans tout le depot, grep verifie) :
+`varName()`, et le mode objet `success()/message()/json()` (instance).
+
+Migration des appels existants : seul `Dvups_adminFrontController::
+updateAction()` utilisait `fail()` avec un message (le bug decrit
+plus haut) - bascule vers `error("oldpwd", ...)`. Les 6 autres sites
+(`Controller::renderListView()`, `ConfigurationController::
+buildAction()`, `StatusController::sortlistAction()`,
+`Tree_itemController::order()/addcontentAction()`) utilisaient deja
+`set()`/`\Response::$data` sans message d'erreur - inchanges, toujours
+compatibles.
+
+Test `tests/Unit/ResponseTest.php` (9 tests, API complete : `set`,
+`message`, `error` avec plusieurs champs, `fail` avec/sans detail,
+`redirect`, `reload`, `reset`). PHPStan niveau 6 regenere (baseline
+nette en baisse : les 2 entrees `varName()` et les entrees du mode
+objet mort disparaissent).
+
+**Hors scope de cette etape, a traiter ensuite (demande dev)** :
+generaliser cote JS (`dclass/devupsjs/dform.js`) un gestionnaire de
+reponse unique qui absorbe `callbackcreate`/`callbackupdate`/
+`binderror` (aujourd'hui dupliques dans chaque `xxxForm.js`), avec une
+distinction rendu inline (formulaire, admin) vs toast/alerte (front) ;
+puis, une fois le pattern stabilise sur un controleur pilote, propager
+au template du generateur CRUD (`BackendGenerator.php`) pour que le
+code genere utilise `\Response` nativement au lieu de tableaux ecrits
+a la main.
+
+**Bug sans rapport decouvert en cours de route, non corrige (hors
+scope `Response.php`)** : `Datatable.php` (export Excel) ecrit
+`\Response::$header = 'application/vnd.ms-excel';` - or `Response`
+n'a jamais declare de propriete statique `$header`. En PHP 7+, ecrire
+sur une propriete statique non declaree via `::` est une erreur fatale
+("Access to undeclared static property"), pas un no-op silencieux :
+si ce chemin d'export est atteint, la requete plante. A verifier/
+corriger separement (hors de cette etape Response).

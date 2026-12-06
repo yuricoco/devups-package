@@ -6073,38 +6073,20 @@ parameters:
 			path: dclass/devups/Http/Request.php
 
 		-
-			message: '#^Access to an undefined property Response\:\:\$message\.$#'
-			identifier: property.notFound
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Access to an undefined property Response\:\:\$success\.$#'
-			identifier: property.notFound
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Method Response\:\:fail\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Method Response\:\:fail\(\) has parameter \$key with no type specified\.$#'
+			message: '#^Method Response\:\:error\(\) has parameter \$field with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
 
 		-
-			message: '#^Method Response\:\:fail\(\) has parameter \$value with no type specified\.$#'
+			message: '#^Method Response\:\:error\(\) has parameter \$message with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
 
 		-
-			message: '#^Method Response\:\:json\(\) has no return type specified\.$#'
-			identifier: missingType.return
+			message: '#^Method Response\:\:fail\(\) has parameter \$detail with no type specified\.$#'
+			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
 
@@ -6127,20 +6109,14 @@ parameters:
 			path: dclass/devups/Http/Response.php
 
 		-
-			message: '#^Method Response\:\:message\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Method Response\:\:message\(\) has parameter \$content with no type specified\.$#'
+			message: '#^Method Response\:\:message\(\) has parameter \$detail with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
 
 		-
-			message: '#^Method Response\:\:set\(\) has no return type specified\.$#'
-			identifier: missingType.return
+			message: '#^Method Response\:\:redirect\(\) has parameter \$url with no type specified\.$#'
+			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
 
@@ -6152,18 +6128,6 @@ parameters:
 
 		-
 			message: '#^Method Response\:\:set\(\) has parameter \$value with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Method Response\:\:varName\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: dclass/devups/Http/Response.php
-
-		-
-			message: '#^Method Response\:\:varName\(\) has parameter \$v with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Http/Response.php
