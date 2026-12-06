@@ -5100,3 +5100,42 @@ un frontend JS ou un developpeur en train de tester son CRUD.
 Tests : `tests/Unit/RequestNotMonitoredApiJsonTest.php` (les deux
 branches - retour JSON en contexte API, rendu Blade inchange hors API).
 
+## CI cassee - alertes de securite Packagist bloquent `phpmailer/phpmailer` ^6.6
+
+Constate apres le commit ci-dessus (`1b0b506`) : CI rouge sur les 3
+versions PHP (8.3/8.4/8.5), des l'etape `composer install`, alors que
+le commit precedent (`5066e31`) etait vert - **aucun rapport avec le
+contenu du commit**, voir la cause ci-dessous.
+
+**Cause** : ce depot n'a pas de `composer.lock` committe (voir
+`.gitignore`) - chaque run CI refait un `composer update` contre les
+versions les plus recentes disponibles sur Packagist au moment du run,
+jamais un `composer install` reproductible. De nouvelles alertes de
+securite viennent d'etre publiees pour `phpmailer/phpmailer`,
+couvrant **toute la plage `v6.6.0` a `v6.12.0`** - exactement la
+contrainte actuelle `composer.json`:
+```
+"phpmailer/phpmailer": "^6.6",
+```
+Composer (avec l'audit de securite active par defaut depuis sa version
+recente) refuse desormais de resoudre quoi que ce soit dans cette
+plage : `composer update`/`install` echoue purement et simplement,
+peu importe le commit.
+
+**Piste retenue, non appliquee** : seule une version `v7.x` de
+`phpmailer/phpmailer` (hors de ces advisories) permettrait de sortir du
+blocage - bump de version MAJEURE, donc a traiter comme un changement a
+part entiere (verifier les 3 points d'usage du depot : `dclass/lib/
+DMail.php`, `dclass/lib/DPdf.php`,
+`src/devupscms/ModuleReporting/Entity/Reportingmodel.php`), pas comme
+un simple ajustement de contrainte - delibre reporte (demande explicite
+du dev, pas traite dans cette session).
+
+**Consequence immediate** : toute CI sur ce depot restera rouge tant
+que ce point n'est pas traite (independamment de tout autre travail en
+cours) - ne pas interpreter un futur echec CI "des l'install" comme une
+regression d'un commit applicatif sans verifier cette cause en premier.
+Envisager a terme de committer un `composer.lock` pour eviter que ce
+type de derive (deja rencontre une fois, voir commit `5066e31`) ne se
+reproduise silencieusement a chaque run.
+
