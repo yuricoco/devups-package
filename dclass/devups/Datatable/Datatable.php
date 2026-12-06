@@ -797,9 +797,6 @@ EOF;
         header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
         header("Content-Disposition: attachment; filename=\"$fileName\"");
 
-        \Response::$header = 'application/vnd.ms-excel';
-        // \Response::$header = 'application/vnd.ms-excel';
-        // \Response::$header = 'application/vnd.ms-excel';
 // Render excel data avec encodage UTF-16LE (BOM) pour une lecture parfaite des accents et tabulations sous MS Excel
         echo chr(255).chr(254).mb_convert_encoding($dataexport, 'UTF-16LE', 'UTF-8');
 

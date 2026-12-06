@@ -5271,3 +5271,50 @@ confirme sur un second module ; puis, a terme, faire produire par le
 generateur de CRUD (`BackendGenerator.php`) du code appelant
 `\Response` cote PHP pour que `response.detail`/`response.error`
 soient systematiquement remplis plutot que vides par defaut.
+## Datatable::exportCsv() - ecriture sur une propriete statique Response::$header inexistante
+
+Decouvert en passant en travaillant sur `\Response` (sections
+precedentes) : `Datatable::exportCsv()` ecrivait
+`\Response::$header = 'application/vnd.ms-excel';` (plus deux lignes
+commentees identiques, cruft) - or `Response` n'a jamais declare de
+propriete statique `$header`, et rien dans tout le depot ne la lit
+(grep verifie). En PHP 7+, ecrire sur une propriete STATIQUE non
+declaree via `::` est une erreur fatale non rattrapable
+("Access to undeclared static property"), pas un no-op silencieux -
+confirme isolement (`Foo::$bar = 1;` hors contexte projet).
+
+PHPStan la connaissait deja (`staticProperty.notFound`,
+deja baselinee - donc silencieusement acceptee, jamais corrigee).
+Supprime les 3 lignes (aucun effet utile : les vrais en-tetes HTTP
+sont deja poses juste au-dessus via `header()`). Baseline regeneree
+(6014 -> 6013).
+
+**Non teste de bout en bout en conditions reelles** (contrairement aux
+sections precedentes) - deux raisons, toutes deux hors scope de cette
+correction :
+1. Le bouton "Exporter" de l'UI admin appelle `ddatatable.exportcsv(...)`
+   (`dclass/devupsjs/ddatatable.js:422`) - une fonction JS JAMAIS
+   definie nulle part dans le depot (grep verifie, meme pour
+   `importcsv`). Le clic ne fait donc rien d'observable aujourd'hui
+   (erreur JS silencieuse en console).
+2. En appelant directement l'URL reelle utilisee par le tableau
+   (`admin/api/slide/datatable?...&dexport=1`, verifiee via le reseau
+   du navigateur), l'execution plante AVANT d'atteindre la ligne
+   corrigee, avec une erreur distincte et sans rapport :
+   `Call to a member function prepare() on null` sur la requete
+   `SELECT COUNT(*) FR...` - `exportCsv()` instancie son propre
+   `new Lazyloading()` (ligne 783) plutot que de reutiliser
+   `$this->lazyloading(...)` comme le fait `getTableRest()` (ligne 823)
+   pour le rendu normal du tableau - la connexion ne semble pas
+   initialisee de la meme facon dans ce chemin separe.
+
+**Consequence** : `exportCsv()` est, en l'etat, du code mort cote
+PHP (jamais atteint par l'UI telle qu'elle existe) ET cote JS (bouton
+sans fonction associee) - la correction `Response::$header`
+elimine un vrai plantage potentiel si ce chemin redevient un jour
+atteignable, mais ne rend pas l'export fonctionnel a lui seul. Deux
+chantiers distincts, non traites ici, a confirmer avec le dev avant
+de s'y engager :
+- implementer `ddatatable.exportcsv()`/`importcsv()` cote JS ;
+- corriger l'initialisation de connexion dans
+  `Datatable::exportCsv()` (`new Lazyloading()` vs `$this->lazyloading()`).
