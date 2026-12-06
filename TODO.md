@@ -5535,3 +5535,117 @@ chemin explicite - voir l'incident de reduction accidentelle de la
 baseline deja documente plus haut) : 6014 -> 6011 (3 entrees obsoletes
 `Response::json_response()`/`Response::$data` + 1 liee a `Api.php`
 retirees, aucune perte ailleurs).
+
+## Generateur - FQCN directe pour les nouvelles classes (class_alias n'est plus reproduit a chaque generation)
+
+Retour utilisateur declencheur (apres avoir constate l'ecran "contenu non
+monitore" en commentant `class_alias(Slide::class, 'Slide');`) : *"cetait
+uniquement pour les anciennes implementation pas pour les nouvelles. le
+generateur devait migre vers les namespace et progressivement les autres
+classes aussi. (...) pour les anciennes class parce quelles existe deja
+pas le chose mais pour les nouvelles directement doivent etre
+namespace"*.
+
+**Constat** : `class_alias(FQCN::class, 'NomCourt')` (LOT 5.2/LOT 9) est
+le pont de compatibilite legitime pour les classes EXISTANTES avant
+namespacage - des centaines de sites, hors du generateur, les
+referencaient deja par nom court. Mais le generateur recopiait ce meme
+pont par reflexe pour TOUTE nouvelle generation, alors qu'une classe
+fraichement generee n'a par definition aucun site externe qui la
+reference encore par nom court - rien ne justifie de la faire dependre
+d'un alias global des sa naissance. L'existence meme de cette ligne
+dans une nouvelle classe est une bequille inutile, pas une securite.
+
+**Decide avec l'utilisateur** (perimetre confirme en 2 questions) :
+1. Entity + TOUS les satellites (Controller admin/front, Datatable,
+   Form) arretent d'emettre leur propre `class_alias()` pour une
+   generation neuve - pas seulement l'Entity.
+2. Une relation vers une AUTRE entite deja migree/namespacee est
+   referencee par sa FQCN reelle ; une relation vers une entite pas
+   encore migree garde le nom court bare (aucune erreur, coexistence
+   indefinie identique a celle deja en place pour `class_alias()`/
+   `EntityNaming`).
+
+### Mise en oeuvre (`dclass/generator/BackendGenerator.php`)
+
+Deux nouveaux helpers prives, utilises par tous les generateurs
+(`entityGenerator()`, `entityLangGenerator()`, `controllerGenerator()`
+via `defaultCtrlContent()`/`frontCtrlContent()`, `tableGenerator()`,
+`formGenerator()`) :
+
+- `selfFqcn($shortName, $kind, $component, $module)` - FQCN d'un
+  satellite de l'entite EN COURS DE GENERATION. $component/$module
+  sont deja connus avec certitude (parametres de l'appelant) : pas
+  besoin de config ni de `class_exists()`, juste la concatenation
+  `<component>\<Module>\<kind>\<NomCourt>`. Repli nom court bare si
+  $component/$module non fournis (comportement historique inchange,
+  voir `GeneratorRequiredRelationNullableFalseTest`).
+- `relatedEntityFqcn($shortName)` - FQCN d'une entite relationnee
+  DIFFERENTE, via `EntityNaming::namespaceNameFor()` (desormais
+  **publique** - seul changement dans `EntityNaming.php`, reutilise le
+  resolveur existant au lieu d'en dupliquer la logique). Repli nom
+  court bare si cette entite n'a pas encore d'entree
+  `namespace_name` dans `config/dvups_configurations.php` (pas encore
+  migree, ou generee dans le meme lot avant reconstruction de la
+  config).
+
+Chaque generateur :
+- n'ecrit plus `$aliasDecl` (class_alias) pour sa propre classe quand
+  $component/$module sont fournis.
+- remplace chaque reference bare a l'entite/au satellite du MEME lot
+  (`new \Widget()`, `\WidgetTable::init()`, `\WidgetForm::init()`,
+  `\Widget::find()`, type-hints `\Widget $widget`, annotations ORM
+  `targetEntity`) par la FQCN directe via `selfFqcn()`.
+- remplace chaque reference bare a une entite relationnee (relations
+  `manyToOne`/`oneToOne`/`manyToMany` dans `entityGenerator()`,
+  relation `oneToOne` dans les deux templates de controleur, options
+  de select/injection dans `formGenerator()`) par `relatedEntityFqcn()`
+  (et `EntityNaming::formFor()` reutilise directement pour le Form
+  satellite d'une relation, memes resolveur/convention que
+  `Controller::serve()`).
+- les references d'une classe satellite A SA PROPRE classe DANS LE
+  MEME FICHIER (ex. `new WidgetTable(...)` dans `WidgetTable::init()`)
+  restent bare, volontairement : PHP les resout deja correctement via
+  les regles de namespace normales, aucune FQCN necessaire.
+
+**Portee explicitement non touchee** : les classes EXISTANTES deja
+migrees manuellement (LOT 5.2/LOT 9, `class_alias()` toujours en
+place dans leurs fichiers) ne sont PAS retouchees - ce correctif ne
+change que ce que produit une PROCHAINE generation, exactement comme
+le correctif generateur-FQCN du LOT 9 (satellites) avant lui.
+
+### Teste a trois niveaux
+
+1. `tests/Integration/GeneratorNamespaceEmissionTest.php` - les 5 tests
+   qui verifiaient auparavant la presence de `class_alias()` adaptes
+   pour verifier son ABSENCE et la presence de la FQCN directe
+   (`new \devups\ModuleDemo\Entity\Widget()`,
+   `\devups\ModuleDemo\Datatable\WidgetTable::init(...)`, etc.) ; 1
+   nouveau test (`testControllerGeneratorReferencesAnAlreadyNamespacedRelationByFqcn`)
+   verifie qu'une relation vers `Dvups_lang` (entite pilote du LOT 5.2,
+   toujours presente dans `config/dvups_configurations.php`) est
+   resolue vers sa vraie FQCN (`\devups\ModuleLang\Entity\Dvups_lang`),
+   alors qu'une relation vers "Category" (aucune entree config) garde
+   le repli bare dans les tests existants - les deux comportements
+   coexistent et sont couverts.
+2. `GeneratorRequiredRelationNullableFalseTest`/
+   `GeneratorDependenciesNoDuplicateRequireTest` (non modifies)
+   toujours verts - aucune regression sur le chemin sans $component/
+   $module.
+3. **Conditions reelles** (sandbox) : `BackendGenerator.php`/
+   `EntityNaming.php` synchronises, `php devups core:g:crud
+   'devupstest\ModuleSlide\slide'` relance (meme module deja utilise
+   dans les sections precedentes) - `GeneratorFileGuard` renomme les
+   anciens fichiers (`*.2026-12-06_180741.old`, rien ecrase) plutot
+   que de les detruire. Fichiers regeneres verifies : aucun
+   `class_alias` dans Entity/Controller/Datatable/Form, toutes les
+   references internes en FQCN directe
+   (`\devupstest\ModuleSlide\Entity\Slide::find($id)`, etc.). Creation
+   d'une nouvelle slide verifiee dans le navigateur : toast "Slide
+   created successfully", ligne #7 ajoutee a la table - confirme que
+   le controleur regenere fonctionne de bout en bout SANS alias.
+
+PHPStan niveau 6 propre (aucune nouvelle entree de baseline - les 6
+erreurs `missingType.parameter` transitoires sur les nouveaux
+parametres `$component`/`$module` corrigees directement par des
+`@param string|null` plutot que baselinees).

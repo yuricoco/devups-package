@@ -67,7 +67,15 @@ class EntityNaming
         return class_exists($candidate) ? $candidate : ($short . $suffix);
     }
 
-    private static function namespaceNameFor(string $shortName): ?string
+    /**
+     * ETAPE 7.x : expose publiquement la resolution "nom court -> FQCN
+     * connue" pour que le generateur (BackendGenerator) puisse l'utiliser
+     * lui-meme au moment de GENERER le code d'une relation vers une entite
+     * deja migree, au lieu de systematiquement ecrire une reference bare
+     * dependant de class_alias() - voir TODO.md "Generateur - FQCN directe
+     * pour les nouvelles classes".
+     */
+    public static function namespaceNameFor(string $shortName): ?string
     {
         static $config = null;
         if ($config === null)

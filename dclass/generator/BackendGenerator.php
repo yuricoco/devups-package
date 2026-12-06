@@ -5,6 +5,44 @@ use DClass\lib\Util;
 class BackendGenerator
 {
 
+    /**
+     * ETAPE 7.x : FQCN d'un satellite (Entity/Controller/Datatable/Form)
+     * de L'ENTITE EN COURS DE GENERATION - $component/$module sont deja
+     * connus avec certitude (parametres de l'appelant), pas besoin de
+     * passer par EntityNaming/la config ici. Permet au generateur
+     * d'ecrire directement la FQCN dans le code genere au lieu d'une
+     * reference bare dependant de class_alias() - voir TODO.md
+     * "Generateur - FQCN directe pour les nouvelles classes" : l'alias
+     * reste la bequille des classes EXISTANTES avant namespacage (LOT
+     * 5.2), pas quelque chose qu'une generation neuve doit continuer a
+     * produire pour elle-meme.
+     */
+    /**
+     * @param string|null $component
+     * @param string|null $module
+     */
+    private function selfFqcn(string $shortName, string $kind, $component, $module): string
+    {
+        if ($component && $module)
+            return $component . "\\" . ucfirst($module) . "\\" . $kind . "\\" . ucfirst($shortName);
+        return ucfirst($shortName);
+    }
+
+    /**
+     * FQCN d'une entite relationnee (DIFFERENTE de celle en cours de
+     * generation) : on ne connait ni son $component ni son $module ici,
+     * seule la config generee (meme source qu'EntityNaming::controllerFor())
+     * sait si cette entite a deja ete namespacee. Retombe sur le nom
+     * court bare si inconnue (entite pas encore migree, ou generee dans
+     * le meme lot avant que la config n'ait ete reconstruite) - jamais
+     * d'erreur, meme philosophie de coexistence indefinie que
+     * class_alias()/EntityNaming.
+     */
+    private function relatedEntityFqcn(string $shortName): string
+    {
+        return \EntityNaming::namespaceNameFor(ucfirst($shortName)) ?? ucfirst($shortName);
+    }
+
     public function entityGenerator($entity, $component = null, $module = null)
     {
         $attrib = "";
@@ -29,16 +67,22 @@ class BackendGenerator
         $__guardedPath = 'Entity/' . $entityfile . '.php';
         $fichier = fopen('php://memory', 'w+');
 
-        // ETAPE 5.2 (v8.0) - LOT 9 : namespace + alias de compatibilite,
-        // meme convention/recette que la migration manuelle du LOT 5.2
-        // (voir TODO.md "LOT 9") - $component/$module optionnels pour ne
-        // rien changer au comportement d'un appelant existant qui ne les
-        // fournit pas (voir GeneratorRequiredRelationNullableFalseTest).
+        // ETAPE 5.2 (v8.0) - LOT 9 : namespace declaration - $component/
+        // $module optionnels pour ne rien changer au comportement d'un
+        // appelant existant qui ne les fournit pas (voir
+        // GeneratorRequiredRelationNullableFalseTest).
+        // ETAPE 7.x : plus de class_alias() de compatibilite ici pour une
+        // generation neuve - voir TODO.md "Generateur - FQCN directe pour
+        // les nouvelles classes" : les satellites generes dans le meme
+        // lot (Controller/Datatable/Form) referencent desormais cette
+        // entite par sa FQCN directement (selfFqcn()), plus par son nom
+        // court bare, donc plus besoin du pont d'alias pour une entite
+        // fraichement generee. class_alias() reste la strategie pour les
+        // entites EXISTANTES migrees manuellement (LOT 5.2) - non touchees.
         $namespaceDecl = "";
         $aliasDecl = "";
         if ($component && $module) {
             $namespaceDecl = "\nnamespace " . $component . "\\" . ucfirst($module) . "\\Entity;\n";
-            $aliasDecl = "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . $entityfile . "::class, '" . $entityfile . "');\n";
         }
 
         fputs($fichier, "<?php
@@ -144,6 +188,13 @@ use Doctrine\ORM\Mapping as ORM;
                 else
                     $relation->entity = strtolower($values[0]);
 
+                // ETAPE 7.x : FQCN si cette entite relationnee a deja ete
+                // migree/namespacee (config connue), sinon repli bare -
+                // voir TODO.md "Generateur - FQCN directe pour les
+                // nouvelles classes" et relatedEntityFqcn().
+                $entitytypeFqcn = $this->relatedEntityFqcn($entitytype);
+                $relationEntityFqcn = $this->relatedEntityFqcn(ucfirst($relation->entity));
+
                 $relation->ondelete = $relation->ondelete ?? 'cascade';
                 if ($relation->cardinality == 'manyToMany') {
 
@@ -174,14 +225,14 @@ use Doctrine\ORM\Mapping as ORM;
                     $attrib .= "
         /**
          * " . $relation->cardinality . "
-         * @var " . $antislash . ucfirst($relation->entity) . "
+         * @var \\" . $relationEntityFqcn . "
          */
         public $" . $relation->entity . ";\n";
 
                     $methodcollection .= "
         /**
          *  " . $relation->cardinality . "
-         *	@return " . $antislash . ucfirst($relation->entity) . "
+         *	@return \\" . $relationEntityFqcn . "
          */
         function get" . ucfirst($relation->entity) . "() {
             return $" . "this->" . $relation->entity . ";
@@ -190,8 +241,8 @@ use Doctrine\ORM\Mapping as ORM;
         function set" . ucfirst($relation->entity) . "($" . $relation->entity . "){
             $" . "this->" . $relation->entity . " = $" . $relation->entity . ";
         }
-        
-        function add" . ucfirst($relation->entity) . "(" . $antislash . ucfirst($relation->entity) . " $" . $relation->entity . "){
+
+        function add" . ucfirst($relation->entity) . "(\\" . $relationEntityFqcn . " $" . $relation->entity . "){
             $" . "this->" . $relation->entity . "[] = $" . $relation->entity . ";
         }
         
@@ -204,7 +255,7 @@ use Doctrine\ORM\Mapping as ORM;
                 }
                 elseif ($relation->cardinality == 'oneToOne') { // or $relation->nullable == 'DEFAULT'
 
-                    $construteur .= "\n\t$" . "this->" . $relation->entity . " = new $entitytype();";
+                    $construteur .= "\n\t$" . "this->" . $relation->entity . " = new \\" . $entitytypeFqcn . "();";
 
                     // ETAPE D.6 (v7.1) - D6 : une relation declaree "not"
                     // nullable dans le datacore ne se repercutait jamais
@@ -218,28 +269,28 @@ use Doctrine\ORM\Mapping as ORM;
                     $attrib .= "
         /**
          * " . ucfirst($relation->cardinality) . "
-         * @var " . $antislash . $entitytype . "
+         * @var \\" . $entitytypeFqcn . "
          */
-        #[ORM\ManyToOne(targetEntity: \"" . $antislash . $entitytype . "\")]
+        #[ORM\ManyToOne(targetEntity: \"\\" . $entitytypeFqcn . "\")]
         #[ORM\JoinColumn(onDelete: \"" . ($relation->ondelete ) . "\"" . str_replace('nullable=false', 'nullable: false', $relationNullable) . ")]
         public $" . $relation->entity . ";\n";
 
                     $method .= "
         /**
          *  " . $relation->cardinality . "
-         *	@return " . $antislash . $entitytype . "
+         *	@return \\" . $entitytypeFqcn . "
          */
         function get" . ucfirst($relation->entity) . "() {
             return $" . "this->" . $relation->entity . ";
         }";
                     $method .= "
-        function set" . ucfirst($relation->entity) . "(" . $antislash . $entitytype . " $" . $relation->entity . " = null) {
+        function set" . ucfirst($relation->entity) . "(\\" . $entitytypeFqcn . " $" . $relation->entity . " = null) {
             $" . "this->" . $relation->entity . " = $" . $relation->entity . ";
         }
                         ";
                 } else {
 
-                    $construteur .= "\n\t$" . "this->" . $relation->entity . " = new " . $entitytype . "();";
+                    $construteur .= "\n\t$" . "this->" . $relation->entity . " = new \\" . $entitytypeFqcn . "();";
 
                     // ETAPE D.6 (v7.1) - D6 : voir le commentaire equivalent
                     // dans la branche oneToOne ci-dessus.
@@ -247,22 +298,22 @@ use Doctrine\ORM\Mapping as ORM;
 
                     $attrib .= "
         /**
-         * @var " . $antislash . $entitytype . "
+         * @var \\" . $entitytypeFqcn . "
          */
-        #[ORM\\" . ucfirst($relation->cardinality) . "(targetEntity: \"" . $antislash . $entitytype . "\")]
+        #[ORM\\" . ucfirst($relation->cardinality) . "(targetEntity: \"\\" . $entitytypeFqcn . "\")]
         #[ORM\JoinColumn(onDelete: \"" . $relation->ondelete . "\"" . str_replace('nullable=false', 'nullable: false', $relationNullable) . ")]
         public $" . $relation->entity . ";\n";
 
                     $method .= "
         /**
          *  " . $relation->cardinality . "
-         *	@return " . $antislash . $entitytype . "
+         *	@return \\" . $entitytypeFqcn . "
          */
         function get" . ucfirst($relation->entity) . "() {
             return $" . "this->" . $relation->entity . ";
         }";
                     $method .= "
-        function set" . ucfirst($relation->entity) . "(" . $antislash . $entitytype . " $" . $relation->entity . ") {
+        function set" . ucfirst($relation->entity) . "(\\" . $entitytypeFqcn . " $" . $relation->entity . ") {
             $" . "this->" . $relation->entity . " = $" . $relation->entity . ";
         }
                         ";
@@ -412,15 +463,16 @@ use Doctrine\ORM\Mapping as ORM;
         $__guardedPath = 'Entity/' . $langfile . '.php';
         $fichier = fopen('php://memory', 'w+');
 
-        // ETAPE 5.2 (v8.0) - LOT 9 : voir le commentaire equivalent dans
-        // entityGenerator() - meme recette, meme repli si $component/
-        // $module non fournis (voir TODO.md "LOT 9").
+        // ETAPE 5.2 (v8.0) - LOT 9 : namespace declaration, meme repli
+        // si $component/$module non fournis (voir TODO.md "LOT 9").
+        // ETAPE 7.x : plus de class_alias() pour une generation neuve -
+        // voir le commentaire equivalent dans entityGenerator().
         $namespaceDecl = "";
         $aliasDecl = "";
         if ($component && $module) {
             $namespaceDecl = "\nnamespace " . $component . "\\" . ucfirst($module) . "\\Entity;\n";
-            $aliasDecl = "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . $langfile . "::class, '" . $langfile . "');\n";
         }
+        $entityFqcn = $this->selfFqcn($name, 'Entity', $component, $module);
 
         fputs($fichier, "<?php
         $namespaceDecl
@@ -463,10 +515,10 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $construt .= "
 
     /**
-     * @var \\" . ucfirst($name) . "
+     * @var \\" . $entityFqcn . "
      */
     #[ORM\Id]
-    #[ORM\ManyToOne(targetEntity: \"\\" . ucfirst($name) . "\")]
+    #[ORM\ManyToOne(targetEntity: \"\\" . $entityFqcn . "\")]
     #[ORM\JoinColumn(onDelete: \"cascade\")]
     public \$$name;
     ";
@@ -502,8 +554,12 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
     }
 
+    /**
+     * @param string|null $component
+     * @param string|null $module
+     */
     /* 	CREATION DU CONTROLLER 	 */
-    private function defaultCtrlContent($name, $entity)
+    private function defaultCtrlContent($name, $entity, $component = null, $module = null)
     {
 
         $contentono = "";
@@ -512,15 +568,20 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $onoinsert = [];
         $iter = 0;
 
+        $entityFqcn = $this->selfFqcn($name, 'Entity', $component, $module);
+        $tableFqcn = $this->selfFqcn($name . 'Table', 'Datatable', $component, $module);
+        $formFqcn = $this->selfFqcn($name . 'Form', 'Form', $component, $module);
+
         if (!empty($entity->relation)) {
             //relation sera l'entité
             foreach ($entity->relation as $relation) {
 
                 if ($relation->cardinality == "oneToOne") {
+                    $relationEntityFqcn = $this->relatedEntityFqcn($relation->entity);
                     $contentform .= ", $" . $relation->entity . "_form = null";
                     $contentono .= "
 
-        $" . $relation->entity . " = $" . "this->form_fillingentity(new \\" . ucfirst($relation->entity) . "(), $" . $relation->entity . "_form);
+        $" . $relation->entity . " = $" . "this->form_fillingentity(new \\" . $relationEntityFqcn . "(), $" . $relation->entity . "_form);
         if ( $" . "this->error ) {
             \$response = \\Response::fail()->set('" . $relation->entity . "', $" . $relation->entity . ");
             foreach ($" . "this->error as \$field => \$message) {
@@ -540,36 +601,36 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
         $contenu = "public function listView(){
 
-        \$this->datatable = \\" . ucfirst($name) . "Table::init(new \\" . ucfirst($name) . "())->buildindextable();
+        \$this->datatable = \\" . $tableFqcn . "::init(new \\" . $entityFqcn . "())->buildindextable();
 
-        self::$" . "jsfiles[] = \\" . ucfirst($name) . "::classpath('Resource/js/" . $name . "Ctrl.js');
+        self::$" . "jsfiles[] = \\" . $entityFqcn . "::classpath('Resource/js/" . $name . "Ctrl.js');
 
         $" . "this->entitytarget = '" . ucfirst($name) . "';
         $" . "this->title = \"Manage " . ucfirst($name) . "\";
-        
+
         $" . "this->renderListView();
 
     }
 
     public function datatable() {
-    
+
         return ['success' => true,
-            'datatable' => \\" . ucfirst($name) . "Table::init(new \\" . ucfirst($name) . "())->router()->getTableRest(),
+            'datatable' => \\" . $tableFqcn . "::init(new \\" . $entityFqcn . "())->router()->getTableRest(),
         ];
 
     }
 
     public function formView(\$id = null)
     {
-        \$" . ($name) . " = new \\" . ucfirst($name) . "();
+        \$" . ($name) . " = new \\" . $entityFqcn . "();
         \$action = __env.(\"admin/api/" . ($name) . "/create\");
         if (\$id) {
             \$action = __env.(\"admin/api/" . ($name) . "/update?id=\" . \$id);
-            \$" . ($name) . " = \\" . ucfirst($name) . "::find(\$id);
+            \$" . ($name) . " = \\" . $entityFqcn . "::find(\$id);
         }
 
         return ['success' => true,
-            'form' => \\" . ucfirst($name) . "Form::init(\$" . ($name) . ", \$action)
+            'form' => \\" . $formFqcn . "::init(\$" . ($name) . ", \$action)
                 ->buildForm()
                 ->addDformjs()
                 ->renderForm(),
@@ -579,7 +640,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     public function createAction($" . $name . "_form = null $contentform){
         extract($" . "_POST);
 
-        $" . $name . " = $" . "this->form_fillingentity(new \\" . ucfirst($name) . "(), $" . $name . "_form);
+        $" . $name . " = $" . "this->form_fillingentity(new \\" . $entityFqcn . "(), $" . $name . "_form);
         if ( $" . "this->error ) {
             \$response = \\Response::fail()->set('" . $name . "', $" . $name . ");
             foreach ($" . "this->error as \$field => \$message) {
@@ -594,7 +655,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . "id = $" . $name . "->__insert();
         \\Response::success()
             ->set('" . $name . "', $" . $name . ")
-            ->set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "))
+            ->set('tablerow', \\" . $tableFqcn . "::init()->router()->getSingleRowRest($" . $name . "))
             ->message(t('" . ucfirst($name) . " created successfully'))
             ->response();
 
@@ -603,7 +664,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     public function updateAction($" . "id, $" . $name . "_form = null){
         extract($" . "_POST);
 
-        $" . $name . " = $" . "this->form_fillingentity(new \\" . ucfirst($name) . "($" . "id), $" . $name . "_form);
+        $" . $name . " = $" . "this->form_fillingentity(new \\" . $entityFqcn . "($" . "id), $" . $name . "_form);
 
         if ( $" . "this->error ) {
             \$response = \\Response::fail()->set('" . $name . "', $" . $name . ");
@@ -616,7 +677,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . $name . "->__update();
         \\Response::success()
             ->set('" . $name . "', $" . $name . ")
-            ->set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "))
+            ->set('tablerow', \\" . $tableFqcn . "::init()->router()->getSingleRowRest($" . $name . "))
             ->message(t('" . ucfirst($name) . " updated successfully'))
             ->response();
 
@@ -629,10 +690,10 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . "this->entitytarget = '" . ucfirst($name) . "';
         $" . "this->title = \"Detail " . ucfirst($name) . "\";
 
-        $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
+        $" . $name . " = \\" . $entityFqcn . "::find($" . "id);
 
         $" . "this->renderDetailView(
-            \\" . ucfirst($name) . "Table::init()
+            \\" . $tableFqcn . "::init()
                 ->builddetailtable()
                 ->renderentitydata($" . $name . ")
         );
@@ -641,7 +702,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
     public function deleteAction($" . "id){
 
-        $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
+        $" . $name . " = \\" . $entityFqcn . "::find($" . "id);
         $" . $name . "->__delete();
 
         \\Response::success()->message(t('Item deleted successfully'))->response();
@@ -652,7 +713,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     public function deletegroupAction($" . "ids)
     {
 
-        \\" . ucfirst($name) . "::where(\"this.id\")->in($" . "ids)->delete();
+        \\" . $entityFqcn . "::where(\"this.id\")->in($" . "ids)->delete();
 
         \\Response::success()->response();
 
@@ -662,10 +723,15 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
     }
 
-    private function frontCtrlContent($name, $entity)
+    /**
+     * @param string|null $component
+     * @param string|null $module
+     */
+    private function frontCtrlContent($name, $entity, $component = null, $module = null)
     {
 
         $contentform = "";
+        $entityFqcn = $this->selfFqcn($name, 'Entity', $component, $module);
 
         $contenu = "
     /**
@@ -675,7 +741,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     #[\GET]
      public function index(){
 
-            \$qb = \\" . ucfirst($name) . "::initQb();
+            \$qb = \\" . $entityFqcn . "::initQb();
 
             return \$qb->lazyloading();
 
@@ -685,7 +751,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     public function create(){
 
         $" . "rawdata = \Request::raw();
-        $" . $name . " = $" . "this->hydrateWithJson(new \\" . ucfirst($name) . "(), $" . "rawdata[\"$name\"]);\n ";
+        $" . $name . " = $" . "this->hydrateWithJson(new \\" . $entityFqcn . "(), $" . "rawdata[\"$name\"]);\n ";
         // gestion des relations many to many dans le controller
         $mtm = [];
 
@@ -694,9 +760,10 @@ class " . $langfile . " extends \Dv_langCore {\n");
             foreach ($entity->relation as $relation) {
 
                 if ($relation->cardinality == "oneToOne") {
+                    $relationEntityFqcn = $this->relatedEntityFqcn($relation->entity);
                     $contenu .= "
-                    
-        $" . $relation->entity . " = $" . "this->hydrateWithJson(new \\" . ucfirst($relation->entity) . "(), $" . "rawdata[\"" . $relation->entity . "\"]);
+
+        $" . $relation->entity . " = $" . "this->hydrateWithJson(new \\" . $relationEntityFqcn . "(), $" . "rawdata[\"" . $relation->entity . "\"]);
         $" . $relation->entity . "->__insert();
         $" . $name . "->set" . ucfirst($relation->entity) . "($" . $relation->entity . "); ";
                 }
@@ -732,7 +799,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     #[\GET(path: '/:id')]
     public function detail(\$id){
 
-        $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
+        $" . $name . " = \\" . $entityFqcn . "::find($" . "id);
 
         \\Response::success()->set('" . $name . "', $" . $name . ")->response();
 
@@ -743,7 +810,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
         $" . "rawdata = \Request::raw();
 
-        $" . $name . " = $" . "this->hydrateWithJson(new \\" . ucfirst($name) . "($" . "id), $" . "rawdata[\"$name\"]);
+        $" . $name . " = $" . "this->hydrateWithJson(new \\" . $entityFqcn . "($" . "id), $" . "rawdata[\"$name\"]);
 
             "; //.implode($mtmedit, "\n")
         if ($otherattrib):
@@ -765,7 +832,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
     #[\DELETE(path: '/:id')]
     public function delete(\$id){
 
-        $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
+        $" . $name . " = \\" . $entityFqcn . "::find($" . "id);
         $" . $name . "->__delete();
 
         \\Response::success()->message('$name deleted successfully')->response();
@@ -783,8 +850,11 @@ class " . $langfile . " extends \Dv_langCore {\n");
         //$datatablemodel = DvAdmin::buildindexdatatable($listmodule, $entity);
         $name = strtolower($entity->name);
 
-        // ETAPE 5.2 (v8.0) - LOT 9 : voir le commentaire equivalent dans
-        // entityGenerator() - meme recette (TODO.md "LOT 9").
+        // ETAPE 5.2 (v8.0) - LOT 9 : namespace declaration (TODO.md "LOT 9").
+        // ETAPE 7.x : plus de class_alias() pour une generation neuve -
+        // voir le commentaire equivalent dans entityGenerator() : les
+        // appelants dynamiques (EntityNaming::controllerFor() + Request::
+        // Controller()) resolvent deja la FQCN reelle sans alias.
         $namespaceDecl = "";
         if ($component && $module)
             $namespaceDecl = "\nnamespace " . $component . "\\" . ucfirst($module) . "\\Controller;\n";
@@ -794,11 +864,8 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
             $ctrlname = '' . ucfirst($name) . 'FrontController';
             $extend = '\dclass\devups\Controller\FrontController';
-            $aliasDecl = ($component && $module)
-                ? "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . $ctrlname . "::class, '" . $ctrlname . "');\n"
-                : "";
 
-            $content = $this->frontCtrlContent($name, $entity);
+            $content = $this->frontCtrlContent($name, $entity, $component, $module);
 
             $contenu = "<?php \n
         $namespaceDecl
@@ -809,7 +876,7 @@ class " . $ctrlname . " extends $extend{
     $content
 
 }
-$aliasDecl";
+";
             GeneratorFileGuard::write('Controller/' . $ctrlname . '.php', $contenu);
 
             return 0;
@@ -819,10 +886,7 @@ $aliasDecl";
         //if(__Generator::$ctrltype == 'both'){
         $ctrlname = '' . ucfirst($name) . 'Controller';
         $extend = 'Controller';
-        $aliasDecl = ($component && $module)
-            ? "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . $ctrlname . "::class, '" . $ctrlname . "');\n"
-            : "";
-        $content = $this->defaultCtrlContent($name, $entity);
+        $content = $this->defaultCtrlContent($name, $entity, $component, $module);
 
         $contenu = "<?php \n
         $namespaceDecl
@@ -834,7 +898,7 @@ class " . $ctrlname . " extends $extend{
     $content
 
 }
-$aliasDecl";
+";
         GeneratorFileGuard::write('Controller/' . $ctrlname . '.php', $contenu);
 
         // }
@@ -850,14 +914,14 @@ $aliasDecl";
 
         $name = strtolower($entity->name);
 
-        // ETAPE 5.2 (v8.0) - LOT 9 : voir le commentaire equivalent dans
-        // entityGenerator() - meme recette (TODO.md "LOT 9").
+        // ETAPE 5.2 (v8.0) - LOT 9 : namespace declaration (TODO.md "LOT 9").
+        // ETAPE 7.x : plus de class_alias() pour une generation neuve -
+        // voir le commentaire equivalent dans entityGenerator().
         $namespaceDecl = "";
-        $aliasDecl = "";
         if ($component && $module) {
             $namespaceDecl = "\nnamespace " . $component . "\\" . ucfirst($module) . "\\Datatable;\n";
-            $aliasDecl = "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . ucfirst($name) . "Table::class, '" . ucfirst($name) . "Table');\n";
         }
+        $entityFqcn = $this->selfFqcn($name, 'Entity', $component, $module);
 
         $contenu = "<?php \n
         $namespaceDecl
@@ -865,14 +929,14 @@ $aliasDecl";
 use dclass\devups\Datatable\Datatable as Datatable;
 
 class " . ucfirst($name) . "Table extends Datatable{
-    
+
 
     public function __construct(\$$name = null, $" . "datatablemodel = [])
     {
         parent::__construct(\$$name, $" . "datatablemodel);
     }
 
-    public static function init(\\" . ucfirst($name) . " \$$name = null){
+    public static function init(\\" . $entityFqcn . " \$$name = null){
     
         $" . "dt = new " . ucfirst($name) . "Table(\$$name);
         \$dt->entity = \$$name;
@@ -910,7 +974,7 @@ class " . ucfirst($name) . "Table extends Datatable{
     }
 
 }
-$aliasDecl";
+";
         GeneratorFileGuard::write('Datatable/' . ucfirst($name) . 'Table.php', $contenu);
 
     }
@@ -1171,13 +1235,21 @@ $aliasDecl";
                     $enititylinkattrname = $entitylink->attribut[$key]->name;
                 }
 
+                // ETAPE 7.x : FQCN de l'entite relationnee si elle est deja
+                // namespacee (meme logique que entityGenerator()/
+                // relatedEntityFqcn()) - sinon repli bare. Le Form
+                // satellite reutilise directement le resolveur centralise
+                // EntityNaming::formFor() (meme recette que Controller::serve()).
+                $relationEntityFqcn = $this->relatedEntityFqcn($relation->entity);
+                $relationFormFqcn = \EntityNaming::formFor($relation->entity);
+
                 if ($relation->cardinality == 'manyToOne') {
                     $field .= "
         \$this->fields['" . $relation->entity . ".id'] = [
             \"type\" => FORMTYPE_SELECT,
             \"value\" => \$this->" . $name . "->" . ($relation->entity) . "->id,
             \"label\" => t('" . $relation->entity . "'),
-            \"options\" => \FormManager::Options_Helper('" . $enititylinkattrname . "', \\" . ucfirst($relation->entity) . "::allrows()),
+            \"options\" => \FormManager::Options_Helper('" . $enititylinkattrname . "', \\" . $relationEntityFqcn . "::allrows()),
         ];\n";
                 } elseif ($relation->cardinality == 'oneToOne') {
                     $field .= "
@@ -1185,7 +1257,7 @@ $aliasDecl";
             \"type\" => FORMTYPE_INJECTION,
             FH_REQUIRE => true,
             \"label\" => t('entity." . $relation->entity . "'),
-            \"imbricate\" => \\" . ucfirst($relation->entity) . "Form::init(\$this->$name->" . ($relation->entity) . ")->buildForm()->renderForm(),
+            \"imbricate\" => \\" . $relationFormFqcn . "::init(\$this->$name->" . ($relation->entity) . ")->buildForm()->renderForm(),
         ];\n";
                 } elseif ($relation->cardinality == 'manyToMany') {
                     $field .= "
@@ -1193,21 +1265,21 @@ $aliasDecl";
             \"type\" => FORMTYPE_CHECKBOX,
             \"values\" => \$this->" . $name . "->inCollectionOf('" . ucfirst($relation->entity) . "'),
             \"label\" => t('" . $relation->entity . "'),
-            \"options\" => \FormManager::Options_Helper('" . $enititylinkattrname . "', \\" . ucfirst($relation->entity) . "::allrows()),
+            \"options\" => \FormManager::Options_Helper('" . $enititylinkattrname . "', \\" . $relationEntityFqcn . "::allrows()),
         ];\n";
                 }
             }
         }
         $ucfirstname = ucfirst($name);
 
-        // ETAPE 5.2 (v8.0) - LOT 9 : voir le commentaire equivalent dans
-        // entityGenerator() - meme recette (TODO.md "LOT 9").
+        // ETAPE 5.2 (v8.0) - LOT 9 : namespace declaration (TODO.md "LOT 9").
+        // ETAPE 7.x : plus de class_alias() pour une generation neuve -
+        // voir le commentaire equivalent dans entityGenerator().
         $namespaceDecl = "";
-        $aliasDecl = "";
         if ($component && $module) {
             $namespaceDecl = "\nnamespace " . $component . "\\" . ucfirst($module) . "\\Form;\n";
-            $aliasDecl = "\n\n// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md \"LOT 5.2\"/\"LOT 9\".\nclass_alias(" . $ucfirstname . "Form::class, '" . $ucfirstname . "Form');\n";
         }
+        $entityFqcn = $this->selfFqcn($name, 'Entity', $component, $module);
 
         $contenu = "<?php \n
         $namespaceDecl
@@ -1218,7 +1290,7 @@ class " . ucfirst($name) . "Form extends \FormManager{
 
     public \$$name;
 
-    public static function init(\\$ucfirstname \$$name, \$action = \"\"){
+    public static function init(\\" . $entityFqcn . " \$$name, \$action = \"\"){
         \$fb = new " . $ucfirstname . "Form(\$$name, \$action);
         \$fb->$name = \$$name;
         return \$fb;
@@ -1239,7 +1311,7 @@ class " . ucfirst($name) . "Form extends \FormManager{
     }
 
 }
-    " . $aliasDecl;
+    ";
         GeneratorFileGuard::write('Form/' . ucfirst($name) . 'Form.php', $contenu);
     }
 
