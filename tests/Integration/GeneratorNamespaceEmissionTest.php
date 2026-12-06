@@ -112,10 +112,10 @@ final class GeneratorNamespaceEmissionTest extends TestCase
     }
 
     /**
-     * ETAPE 7.x : voir TODO.md "Response - centralisation des reponses
-     * controleur" - le controleur CRUD genere doit construire ses
-     * reponses via \Response (error()/message()/\Response::$data) au
-     * lieu de tableaux 'success'/'error' ecrits a la main, pour que tout
+     * ETAPE 7.x : voir TODO.md "Response - API fluide terminale" - le
+     * controleur CRUD genere doit construire ET emettre ses reponses via
+     * la chaine fluide terminale \Response::success()/->fail()->...->response(),
+     * au lieu de tableaux 'success'/'error' ecrits a la main, pour que tout
      * nouveau module beneficie directement de dform.handleResponse()
      * (message de succes pilote par le controleur, map d'erreurs par
      * champ correcte).
@@ -126,11 +126,11 @@ final class GeneratorNamespaceEmissionTest extends TestCase
 
         $contenu = file_get_contents($this->workdir . '/Controller/WidgetController.php');
 
-        $this->assertStringContainsString('\Response::error($field, $message)', $contenu);
-        $this->assertStringContainsString("\\Response::message(t('Widget created successfully'))", $contenu);
-        $this->assertStringContainsString("\\Response::message(t('Widget updated successfully'))", $contenu);
-        $this->assertStringContainsString("\\Response::message(t('Item deleted successfully'))", $contenu);
-        $this->assertStringContainsString('return \Response::$data;', $contenu);
+        $this->assertStringContainsString('$response->error($field, $message)', $contenu);
+        $this->assertStringContainsString("->message(t('Widget created successfully'))\n            ->response();", $contenu);
+        $this->assertStringContainsString("->message(t('Widget updated successfully'))\n            ->response();", $contenu);
+        $this->assertStringContainsString("\\Response::success()->message(t('Item deleted successfully'))->response();", $contenu);
+        $this->assertStringContainsString('\Response::success()->response();', $contenu);
         // createAction/updateAction/deleteAction/deletegroupAction ne
         // construisent plus leur echec a la main - datatable()/formView()
         // (hors scope de cette migration) gardent legitimement leur
@@ -144,8 +144,8 @@ final class GeneratorNamespaceEmissionTest extends TestCase
 
         $contenu = file_get_contents($this->workdir . '/Controller/WidgetFrontController.php');
 
-        $this->assertStringContainsString("\\Response::message('widget deleted successfully')", $contenu);
-        $this->assertStringContainsString('return \Response::$data;', $contenu);
+        $this->assertStringContainsString("\\Response::success()->message('widget deleted successfully')->response();", $contenu);
+        $this->assertStringContainsString("\\Response::success()->set('widget', \$widget)->response();", $contenu);
         $this->assertStringNotContainsString("'success' => true", $contenu);
     }
 
@@ -161,7 +161,8 @@ final class GeneratorNamespaceEmissionTest extends TestCase
 
         $contenu = file_get_contents($this->workdir . '/Controller/WidgetController.php');
 
-        $this->assertStringContainsString("\\Response::set('Category', \$Category)", $contenu);
+        $this->assertStringContainsString("\$response = \\Response::fail()->set('Category', \$Category);", $contenu);
+        $this->assertStringContainsString('$response->response();', $contenu);
         $this->assertStringNotContainsString("'success' => false", $contenu);
     }
 

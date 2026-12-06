@@ -198,7 +198,7 @@ class Tree_itemController extends Controller{
             \Tree_item::where("this.id", $order[0])->update(['position'=>$order[1]]);
         }
 
-        return \Response::$data;
+        \Response::success()->response();
 
     }
 
@@ -213,8 +213,7 @@ class Tree_itemController extends Controller{
         $content->tree_item = $menu;
         $id = $content->__insert();
 
-        \Response::set("redirect", \Cmscontent::classpath("cmscontent/edit?id=".$id));
-        return \Response::$data;
+        \Response::success()->redirect(\Cmscontent::classpath("cmscontent/edit?id=".$id))->response();
 
     }
 

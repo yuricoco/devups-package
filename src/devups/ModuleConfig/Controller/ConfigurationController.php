@@ -49,18 +49,19 @@ class ConfigurationController extends Controller{
 
         $configuration = $this->form_fillingentity(new \Configuration(), $configuration_form);
         if ( $this->error ) {
+            $response = \Response::fail()->set('configuration', $configuration);
             foreach ($this->error as $field => $message) {
-                \Response::error($field, $message);
+                $response->error($field, $message);
             }
-            \Response::set('configuration', $configuration);
-            return \Response::$data;
+            $response->response();
         }
 
         $id = $configuration->__insert();
-        \Response::set('configuration', $configuration);
-        \Response::set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration));
-        \Response::message(t('Configuration ajoutée avec succès!'));
-        return \Response::$data;
+        \Response::success()
+            ->set('configuration', $configuration)
+            ->set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration))
+            ->message(t('Configuration ajoutée avec succès!'))
+            ->response();
 
     }
 
@@ -70,18 +71,19 @@ class ConfigurationController extends Controller{
         $configuration = $this->form_fillingentity(new \Configuration($id), $configuration_form);
 
         if ( $this->error ) {
+            $response = \Response::fail()->set('configuration', $configuration);
             foreach ($this->error as $field => $message) {
-                \Response::error($field, $message);
+                $response->error($field, $message);
             }
-            \Response::set('configuration', $configuration);
-            return \Response::$data;
+            $response->response();
         }
 
         $configuration->__update();
-        \Response::set('configuration', $configuration);
-        \Response::set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration));
-        \Response::message(t('Configuration mise à jour avec succès!'));
-        return \Response::$data;
+        \Response::success()
+            ->set('configuration', $configuration)
+            ->set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration))
+            ->message(t('Configuration mise à jour avec succès!'))
+            ->response();
 
     }
     
@@ -107,8 +109,7 @@ class ConfigurationController extends Controller{
         $configuration = \Configuration::find($id);
         $configuration->__delete();
 
-        \Response::message(t('Item deleted successfully'));
-        return \Response::$data;
+        \Response::success()->message(t('Item deleted successfully'))->response();
 
     }
 
@@ -118,14 +119,14 @@ class ConfigurationController extends Controller{
 
         \Configuration::where("this.id")->in($ids)->delete();
 
-        return \Response::$data;
+        \Response::success()->response();
 
     }
 
     public function buildAction()
     {
         \Configuration::buildConfig();
-        return  \Response::$data;
+        \Response::success()->response();
     }
 
 }

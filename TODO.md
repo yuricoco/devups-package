@@ -5421,3 +5421,117 @@ ouvert, deja note dans les sections precedentes : migrer
 `reportingmodelForm.js`/`tree_item_imageForm.js` vers
 `dform.handleResponse()`, et les deux bugs separes sur l'export CSV
 (fonction JS manquante, connexion DB dans `exportCsv()`).
+
+## Response - API fluide terminale (refonte de la centralisation precedente)
+
+Les 4 sections precedentes ("Response.php d'abord", "Helper JS",
+"Migrer un 2e module", "Response - generateur CRUD") avaient livre une
+premiere centralisation sous forme d'API **statique** :
+`\Response::set($k,$v)`, `\Response::error($field,$msg)`,
+`\Response::$data` (propriete publique statique accumulee), et
+`return \Response::$data;` manuel a la fin de chaque action - le
+pipeline existant (`Genesis::json_encode()` derriere
+`Request::Controller()`) restait responsable de l'`echo`/`die` final.
+
+Retour utilisateur apres coup : cette API restait **"encore
+fastidieuse"** - elle centralisait la construction du tableau, mais
+pas le "et maintenant quoi" (code HTTP, `echo json_encode`, `die`),
+qui restait reparti entre le controleur et `Router.php`/`Genesis.php`.
+Demande explicite : une chaine **fluide et terminale** -
+`Response::success()->set(k,v)->append(compact(...))->response(200)` -
+ou `response()`/`render()` font directement tout ce qu'il y a a faire
+ensuite, avec possibilite de surcharger le code HTTP (404, 422, 500...).
+
+Question pratique posee et tranchee : faut-il rendre `Response`
+**strict** (interdire `return $data;` brut) ? **Non** - choix
+explicitement valide par l'utilisateur apres recommandation : `return
+$data;` reste une voie legacy valide (le pipeline
+`Genesis::json_encode()` existant continue de fonctionner pour tout
+code qui ne passe pas par `Response`). `Response` est le chemin
+**recommande** pour le code neuf/touche, pas une obligation
+retroactive sur le reste du framework - une migration generale aurait
+un risque disproportionne par rapport au benefice.
+
+### Nouvelle API (`dclass/devups/Http/Response.php`)
+
+Classe a constructeur prive + fabriques statiques, chainage par `$this`,
+deux methodes terminales qui remplacent *directement* ce que faisaient
+`Genesis::json_encode()`/`Genesis::renderView()+die` (memes en-tetes,
+meme `X-Exec-Time`, meme `JSON_INVALID_UTF8_IGNORE`) :
+
+- `Response::success()` / `Response::fail($detail = null)` - fabriques.
+- `->set($key, $value)`, `->append(array $data)` (union `+`, les cles
+  deja posees restent prioritaires - meme precedence que l'ancien
+  `\Response::$data + $data` de `renderListView()`), `->error($field,
+  $message)`, `->message($detail)`, `->redirect($url)`, `->reload()` -
+  batisseurs, retournent `$this`.
+- `->toArray()` - accesseur sans effet de bord, pour les tests.
+- `->response(int $code = 200): never` - emet le JSON (code HTTP,
+  `Content-Type`, `X-Exec-Time`) et `die`.
+- `->render(string $view, int $code = 200): never` - rend une vue
+  Blade (`Genesis::renderView()`) et `die`.
+
+### Consommateurs migres vers la nouvelle chaine (remplace l'API
+statique des 4 sections precedentes, pas d'ajout)
+
+- `Controller::renderListView()` - utilise `Response::success()` +
+  `->append()` + `->render($this->indexView)`.
+- `Dvups_adminFrontController` (2 sites), `ConfigurationController`
+  (pilote complet), `StatusController::sortlistAction()`,
+  `Tree_itemController::order()`/`addcontentAction()` - ces deux
+  derniers ne faisaient pas partie des pilotes initiaux mais
+  utilisaient deja `\Response::$data` (version statique) : la
+  suppression de la propriete statique au profit du design instance
+  les aurait casses silencieusement, donc migres par coherence/non-
+  regression, pas par extension de perimetre.
+- `BackendGenerator.php` - `defaultCtrlContent()` (template admin) ET
+  `frontCtrlContent()` (template front/API, qui etait reste sur
+  l'ancien pattern `\Response::set()+return \Response::$data;` lors de
+  la section precedente) regenerent desormais directement du
+  `\Response::success()/->fail()->...->response()`.
+
+### Effet de bord decouvert et corrige : `dclass/devups/Api.php`
+
+Classe deja morte (aucune reference ailleurs dans le code, stub
+Postman jamais appele) qui faisait `class Api extends \Response` pour
+appeler `parent::json_response()` - une methode qui n'existe dans
+aucune des deux versions de `Response` ecrites cette session (le
+design precedent avait deja une API differente). Le constructeur prive
+de la nouvelle `Response` rendait en plus cette heritage invalide
+(`new Api()` echouait - "constructor invoked with 0 parameters, 1
+required"). Decouple de `\Response` (`class Api` simple) et
+`parent::json_response(...)` remplace par `\Genesis::json_encode(...)`
+- comportement equivalent, sans ressusciter une methode morte.
+
+### Teste a trois niveaux
+
+1. `tests/Unit/ResponseTest.php` - entierement reecrit : batisseurs
+   (`set`/`append`/`error`/`message`/`redirect`/`reload`/chainage) via
+   `toArray()` (aucun effet de bord) ; `response()` (code par defaut
+   ET code surcharge) verifie **en sous-processus PHP reel**
+   (`exec('php script.php')`, meme convention que
+   `GeneratorNamespaceEmissionTest::testGeneratedControllerCompilesWithoutSyntaxErrors()`)
+   puisque `response()`/`render()` appellent `die()`, invisible depuis
+   le meme processus que PHPUnit.
+2. `tests/Integration/GeneratorNamespaceEmissionTest.php` - les 4
+   assertions de la section precedente (qui verifiaient l'ancienne
+   forme `\Response::error()`/`return \Response::$data;`) adaptees a
+   la forme fluide generee (`$response->error($field,$message)`,
+   `->message(t(...))->response();`, `\Response::set('Category',
+   $Category)` pour le bloc oneToOne - la casse du nom de relation
+   n'est PAS normalisee dans `controllerGenerator()`, contrairement a
+   `entityGenerator()`).
+3. **Conditions reelles** (sandbox, navigateur) : `ConfigurationController`
+   synchronise - creation, modification et suppression verifiees
+   (reponses JSON exactes : `{"success":true,"configuration":...,
+   "tablerow":...,"detail":"Configuration ajoutee avec succes!"}` pour
+   create/update, `{"success":true,"detail":"Element supprime avec
+   succes"}` pour delete) ; `SlideController` (`renderListView()` via
+   `Response::render()`) toujours fonctionnel sans régression.
+
+PHPStan niveau 6 propre apres la refonte - baseline regeneree
+**project-wide** (`composer phpstan -- --generate-baseline`, sans
+chemin explicite - voir l'incident de reduction accidentelle de la
+baseline deja documente plus haut) : 6014 -> 6011 (3 entrees obsoletes
+`Response::json_response()`/`Response::$data` + 1 liee a `Api.php`
+retirees, aucune perte ailleurs).

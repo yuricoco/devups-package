@@ -143,7 +143,7 @@ class StatusController extends Controller
         foreach ($_POST["positions"] as $i => $id) {
             \Status::where("this.id", $id)->update(["position" => $i + 1]);
         }
-        return \Response::$data;
+        \Response::success()->response();
     }
 
     public function cloneAction($id)

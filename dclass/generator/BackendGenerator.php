@@ -519,14 +519,14 @@ class " . $langfile . " extends \Dv_langCore {\n");
                 if ($relation->cardinality == "oneToOne") {
                     $contentform .= ", $" . $relation->entity . "_form = null";
                     $contentono .= "
-                    
+
         $" . $relation->entity . " = $" . "this->form_fillingentity(new \\" . ucfirst($relation->entity) . "(), $" . $relation->entity . "_form);
         if ( $" . "this->error ) {
+            \$response = \\Response::fail()->set('" . $relation->entity . "', $" . $relation->entity . ");
             foreach ($" . "this->error as \$field => \$message) {
-                \\Response::error(\$field, \$message);
+                \$response->error(\$field, \$message);
             }
-            \\Response::set('" . $relation->entity . "', $" . $relation->entity . ");
-            return \\Response::\$data;
+            \$response->response();
         }";
                     $onoinsert[] = "
         $" . $relation->entity . "->__insert();
@@ -581,21 +581,22 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
         $" . $name . " = $" . "this->form_fillingentity(new \\" . ucfirst($name) . "(), $" . $name . "_form);
         if ( $" . "this->error ) {
+            \$response = \\Response::fail()->set('" . $name . "', $" . $name . ");
             foreach ($" . "this->error as \$field => \$message) {
-                \\Response::error(\$field, \$message);
+                \$response->error(\$field, \$message);
             }
-            \\Response::set('" . $name . "', $" . $name . ");
-            return \\Response::\$data;
+            \$response->response();
         } ";
 
         $contenu .= $contentono;
         $contenu .= "
         $onoinsert
         $" . "id = $" . $name . "->__insert();
-        \\Response::set('" . $name . "', $" . $name . ");
-        \\Response::set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "));
-        \\Response::message(t('" . ucfirst($name) . " created successfully'));
-        return \\Response::\$data;
+        \\Response::success()
+            ->set('" . $name . "', $" . $name . ")
+            ->set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "))
+            ->message(t('" . ucfirst($name) . " created successfully'))
+            ->response();
 
     }
 
@@ -605,18 +606,19 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . $name . " = $" . "this->form_fillingentity(new \\" . ucfirst($name) . "($" . "id), $" . $name . "_form);
 
         if ( $" . "this->error ) {
+            \$response = \\Response::fail()->set('" . $name . "', $" . $name . ");
             foreach ($" . "this->error as \$field => \$message) {
-                \\Response::error(\$field, \$message);
+                \$response->error(\$field, \$message);
             }
-            \\Response::set('" . $name . "', $" . $name . ");
-            return \\Response::\$data;
+            \$response->response();
         }
 
         $" . $name . "->__update();
-        \\Response::set('" . $name . "', $" . $name . ");
-        \\Response::set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "));
-        \\Response::message(t('" . ucfirst($name) . " updated successfully'));
-        return \\Response::\$data;
+        \\Response::success()
+            ->set('" . $name . "', $" . $name . ")
+            ->set('tablerow', \\" . ucfirst($name) . "Table::init()->router()->getSingleRowRest($" . $name . "))
+            ->message(t('" . ucfirst($name) . " updated successfully'))
+            ->response();
 
     }
 
@@ -642,8 +644,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
         $" . $name . "->__delete();
 
-        \\Response::message(t('Item deleted successfully'));
-        return \\Response::\$data;
+        \\Response::success()->message(t('Item deleted successfully'))->response();
 
     }
 
@@ -653,7 +654,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
         \\" . ucfirst($name) . "::where(\"this.id\")->in($" . "ids)->delete();
 
-        return \\Response::\$data;
+        \\Response::success()->response();
 
     }";
 
@@ -724,8 +725,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $contenu .= "
         
         $" . "id = $" . $name . "->__insert();
-        \\Response::set('" . $name . "', $" . $name . ");
-        return \\Response::\$data;
+        \\Response::success()->set('" . $name . "', $" . $name . ")->response();
 
     }
 
@@ -734,8 +734,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
 
         $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
 
-        \\Response::set('" . $name . "', $" . $name . ");
-        return \\Response::\$data;
+        \\Response::success()->set('" . $name . "', $" . $name . ")->response();
 
     }
 
@@ -758,8 +757,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $contenu .= "      
         
         $" . $name . "->__update();
-        \\Response::set('" . $name . "', $" . $name . ");
-        return \\Response::\$data;
+        \\Response::success()->set('" . $name . "', $" . $name . ")->response();
 
     }
 
@@ -770,8 +768,7 @@ class " . $langfile . " extends \Dv_langCore {\n");
         $" . $name . " = \\" . ucfirst($name) . "::find($" . "id);
         $" . $name . "->__delete();
 
-        \\Response::message('$name deleted successfully');
-        return \\Response::\$data;
+        \\Response::success()->message('$name deleted successfully')->response();
 
     }
      

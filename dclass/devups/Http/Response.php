@@ -1,98 +1,141 @@
 <?php
 
 /**
- * Centralise la construction du tableau retourne par les actions de
- * controleur (CRUD admin et API front), avant que ce tableau soit
- * JSON-encode par le pipeline de dispatch existant (voir
- * Request::Controller()/Router::manageServe()) - cette classe ne fait
- * jamais d'echo/die elle-meme, sauf json_response() qui reste reserve
- * aux appelants hors pipeline (voir Api::run(), legacy).
+ * Chaine fluide, terminale, pour construire ET emettre la reponse d'une
+ * action de controleur (CRUD admin ou API front) :
  *
- * Forme produite, deja consommee cote JS (dclass/devupsjs/dform.js) :
- *  - success  : bool
- *  - detail   : message generique (toast/alerte), non lie a un champ
- *  - error    : tableau associatif champ => message, affiche inline
- *               dans le formulaire (voir dform.binderror())
- *  - redirect : url vers laquelle naviguer
- *  - reload   : bool, recharge la page courante
+ *   \Response::success()
+ *       ->set('slide', $slide)
+ *       ->append(compact('tablerow'))
+ *       ->message(t('Slide created successfully'))
+ *       ->response(); // ou ->response(201)
  *
- * ETAPE 7.x (v8.0) : voir TODO.md "Response - centralisation des
- * reponses controleur".
+ * response() (JSON) et render() (vue Blade) font directement tout ce
+ * qu'il y a a faire ensuite - code HTTP, en-tetes, sortie, arret - a la
+ * place de Genesis::json_encode()/Genesis::renderView()+die : le
+ * debogage de "ce qui se passe apres le retour du controleur" se fait
+ * desormais ICI, au plus pres de l'ecriture du controleur, plutot que
+ * dans Router.php/Genesis.php.
+ *
+ * ETAPE 7.x (v8.0) : voir TODO.md "Response - API fluide terminale".
+ * `return $data;` brut (tableau construit a la main) reste une voie
+ * legacy valide - le pipeline existant (Genesis::json_encode() derriere
+ * Request::Controller()) continue de fonctionner pour tout code qui ne
+ * passe pas par Response. Response est le chemin RECOMMANDE pour tout
+ * code neuf ou touche, pas une obligation retroactive sur le reste du
+ * framework.
  */
 class Response
 {
-    public static $data = ["success" => true];
+    /** @var array<string, mixed> */
+    private array $data;
 
-    /**
-     * Remet $data a son etat initial - utile entre deux tests PHPUnit,
-     * le tableau statique survivant sinon d'un test a l'autre.
-     */
-    public static function reset(): void
+    /** @param array<string, mixed> $data */
+    private function __construct(array $data)
     {
-        self::$data = ["success" => true];
+        $this->data = $data;
     }
 
-    public static function set($key, $value): void
+    public static function success(): self
     {
-        self::$data[$key] = $value;
+        return new self(['success' => true]);
     }
 
-    /**
-     * Message generique, non lie a un champ de formulaire (ex. toast).
-     */
-    public static function message($detail): void
+    public static function fail($detail = null): self
     {
-        self::$data["detail"] = $detail;
-    }
-
-    /**
-     * Erreur de validation liee a un champ precis - toujours un tableau
-     * associatif champ => message, jamais une simple chaine (dform.js
-     * iterant error avec Object.keys/Object.values).
-     */
-    public static function error($field, $message): void
-    {
-        self::$data["success"] = false;
-        self::$data["error"][$field] = $message;
-    }
-
-    /**
-     * Echec generique, sans champ precis. $detail est affiche en toast
-     * (cle "detail"), jamais fusionne dans "error".
-     */
-    public static function fail($detail = null): void
-    {
-        self::$data["success"] = false;
+        $data = ['success' => false];
         if ($detail !== null) {
-            self::$data["detail"] = $detail;
+            $data['detail'] = $detail;
         }
+        return new self($data);
     }
 
-    public static function redirect($url): void
+    public function set($key, $value): self
     {
-        self::$data["redirect"] = $url;
-    }
-
-    public static function reload(): void
-    {
-        self::$data["reload"] = true;
+        $this->data[$key] = $value;
+        return $this;
     }
 
     /**
-     * @deprecated legacy - seul appelant restant : Api::run() (classe
-     * morte, jamais instanciee en dehors d'elle-meme). Les controleurs
-     * CRUD passent par le retour de tableau standard, jamais par ici.
+     * Fusionne un tableau associatif (ex. compact(...)) - les cles deja
+     * posees (set()/error()/message()/...) restent prioritaires en cas
+     * de conflit.
      */
-    public static function json_response($options = 0, $depth = 512)
+    /** @param array<string, mixed> $data */
+    public function append(array $data): self
     {
-        global $_start;
-        $value = self::$data;
+        $this->data = $this->data + $data;
+        return $this;
+    }
 
-        if (is_array($value) && isset($_start)) {
-            $_end = microtime(true);
-            header("X-Exec-Time: " . ($_end - $_start));
+    /**
+     * Erreur de validation liee a un champ precis - toujours une map
+     * champ => message (jamais une simple chaine, voir dform.js:
+     * binderror() qui l'attend ainsi).
+     */
+    public function error($field, $message): self
+    {
+        $this->data['success'] = false;
+        $this->data['error'][$field] = $message;
+        return $this;
+    }
+
+    /**
+     * Message generique, non lie a un champ (ex. toast de succes/echec).
+     */
+    public function message($detail): self
+    {
+        $this->data['detail'] = $detail;
+        return $this;
+    }
+
+    public function redirect($url): self
+    {
+        $this->data['redirect'] = $url;
+        return $this;
+    }
+
+    public function reload(): self
+    {
+        $this->data['reload'] = true;
+        return $this;
+    }
+
+    /**
+     * @internal expose pour les tests - ne declenche aucune sortie.
+     */
+    /** @return array<string, mixed> */
+    public function toArray(): array
+    {
+        return $this->data;
+    }
+
+    /**
+     * Emet la reponse JSON et arrete l'execution. $code remplace le 200
+     * par defaut (404, 422, 500...).
+     */
+    public function response(int $code = 200): never
+    {
+        http_response_code($code);
+        header('Content-Type: application/json');
+
+        global $_start;
+        if (isset($_start)) {
+            header('X-Exec-Time: ' . (microtime(true) - $_start));
         }
-        echo json_encode($value, $options, $depth);
+
+        echo json_encode($this->data, JSON_INVALID_UTF8_IGNORE);
+        die;
+    }
+
+    /**
+     * Rend une vue Blade et arrete l'execution, avec les donnees
+     * accumulees dans la chaine comme variables de vue.
+     */
+    public function render(string $view, int $code = 200): never
+    {
+        http_response_code($code);
+        \Genesis::renderView($view, $this->data);
         die;
     }
 }

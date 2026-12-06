@@ -669,17 +669,14 @@ class Controller
     public function renderListView($data = [])
     {
 
+        $response = \Response::success();
         if (!$data) {
             foreach ($this as $key => $value) {
-                \Response::set($key, $value);
+                $response->set($key, $value);
             }
         }
 
-        \Genesis::renderView(
-            $this->indexView,
-            \Response::$data + $data
-        );
-        die;
+        $response->append($data)->render($this->indexView);
     }
 
     public function renderDetailView($datatablehtml, $return = false, $datatablemodel = "")
