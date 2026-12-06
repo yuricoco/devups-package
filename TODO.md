@@ -1982,6 +1982,39 @@ dans le plan initial faisait reference a `phpstan/phpstan` **version**
 2, pas au niveau 5 - confirme par l'inventaire LOT 1.0) : traite
 separement ci-dessous.
 
+### LOT 7 - decision rouverte, escalade au niveau 6 - FAIT
+
+Demande explicite (dev) de revenir sur la decision d'arret ci-dessus et
+de pousser au niveau 6. Les raisons qui avaient motive l'arret (saut
+d'echelle, 4150 nouvelles erreurs, triage ligne par ligne impraticable
+a cette echelle) restent exactes - seule la strategie change : au lieu
+de corriger ou de ne pas y toucher, **balisage en masse immediat**
+(choix explicite du dev, "pas de fix") :
+
+1. `phpstan.neon.dist` : `level` passe de 5 a 6.
+2. `phpstan-baseline.neon` regenere (`--generate-baseline`) : gele
+   integralement les ~4150 nouvelles erreurs de niveau 6 (6019 entrees
+   au total, contre ~1572 au niveau 5) - aucune n'est corrigee, toutes
+   sont explicitement acceptees comme dette geleee, pas comme
+   "resolues".
+3. Verifie : `composer phpstan`-equivalent (niveau 6 + cette baseline)
+   -> "[OK] No errors" immediatement apres regeneration, puis a nouveau
+   apres les features developpees en parallele dans cette meme session
+   (migrate/schema:update --force, ecran degrade JSON en API - chacune
+   a ajoute quelques erreurs reelles au niveau 6, corrigees au cas par
+   cas - typehint manquant, entree de baseline devenue obsolete apres
+   suppression de code legacy, `t()`/`__prod` deja un motif accepte
+   partout ailleurs dans ce depot - jamais simplement re-baselinees
+   sans verification).
+
+**Consequence assumee** : toute nouvelle erreur de niveau 6 sur du code
+NON touche par une future modification reste gelee silencieusement
+(nature meme d'un balisage en masse) - seul le code reellement modifie
+beneficie d'un vrai triage desormais. Le risque de bruit noyant un
+futur vrai signal, releve dans la decision initiale, est donc toujours
+present pour le code gele ; seul le perimetre modifie progresse
+reellement.
+
 ### LOT 7 - bascule `phpstan/phpstan` ^1.10 -> ^2.3 - FAIT
 
 `composer update phpstan/phpstan --with-all-dependencies
@@ -4904,7 +4937,10 @@ chantier.
 IV) :
 - D8 : `schema:update --force` peut repondre "success" sans appliquer
   un renommage d'index (Doctrine) - passer par une migration reste la
-  parade.
+  parade. **RESOLU** (v8.0, suite) : voir "Migrations - schema:update
+  --force reecrit (D8)" plus loin - desormais ecrit un VRAI fichier de
+  migration puis le joue via `MigrationRunner::run()`, meme garanties
+  que `migrate --force`.
 - D9 : `Router::cacheRoute()`/`runCache()`, code mort par construction
   (confirme par l'audit E.4) - documente en commentaire plutot que
   supprime ; une suppression reelle toucherait des sites d'appel
@@ -5023,4 +5059,44 @@ lazyloading/Datatable) - contenu derive des guides internes
 `DEVUPS_TCHUTTE_ORM_DOC.md` et `DEVUPS_FRONTCONTROLLER_API_GUIDE.md`
 du projet `reader3ag`, reformate en admonitions Docusaurus et nettoye
 des references de process internes a ce projet.
+
+Le deploiement CI/CD de `docs-site` (pipeline GitHub Actions vers le
+VPS de production) vit entierement dans le depot separe `devups-docs`
+(`.github/workflows/deploy.yml`) - hors scope de ce depot et de ce
+fichier, volontairement non detaille ici.
+
+## Ecran degrade - reponse JSON en contexte API (`Request::renderNotMonitored()`)
+
+Decouvert en testant un module genere (`test/app`, hors depot) avec un
+champ image pointant vers une relation `dv_image` - cette entite a ete
+supprimee entierement du framework (voir "ETAPE T" plus haut), donc
+`new \Dv_image()` dans le controleur genere levait une "Class not
+found", interceptee par le filet de securite generique de
+`Request::Controller()` (`isClassNotFoundError()` ->
+`renderNotMonitored()`). Ce filet a ete concu pour la navigation de page
+admin classique (`Router::manage()`, chargement HTML complet) : il
+`echo`-ait directement l'ecran "contenu non monitore, veuillez
+contacter le developpeur" (HTML, layout admin complet) - **y compris
+quand l'appelant etait une route API/AJAX** (`Router::manageServe()`,
+`create`/`update`/... via `/admin/api/...`), ou` `Genesis::json_encode()`
+enveloppe normalement la valeur de retour. Resultat : un appel API en
+echec recevait une page HTML stylee (Content-Type text/html) a la
+place d'un JSON `{success, detail}` - totalement incomprehensible pour
+un frontend JS ou un developpeur en train de tester son CRUD.
+
+**Corrige** : `renderNotMonitored()` verifie desormais `Router::$api_route`
+(deja mis a jour par `manageServe()`/`runServe()`, rien a cabler en plus) :
+- `true` (contexte API) -> retourne `['success' => false, 'detail' =>
+  ...]` (jamais d'echo), serialise en JSON par l'appelant comme
+  n'importe quelle reponse d'action CRUD. Le detail reste le message
+  generique "contenu non monitore..." en production (`__prod`, aucune
+  fuite de nom de classe/chemin interne, meme politique que l'ecran
+  HTML) ; hors production, il contient le message de l'exception (ou le
+  nom de la classe manquante) pour aider au diagnostic en developpement -
+  exactement le comportement que demande ce correctif.
+- `false` (navigation de page) -> comportement strictement inchange,
+  ecran HTML degrade comme avant.
+
+Tests : `tests/Unit/RequestNotMonitoredApiJsonTest.php` (les deux
+branches - retour JSON en contexte API, rendu Blade inchange hors API).
 

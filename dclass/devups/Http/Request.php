@@ -352,8 +352,18 @@ class Request
      * var_dump ou une trace PHP. Aucun chemin serveur, aucune trace, aucun
      * nom de classe interne dans le texte affiche : $entityName/$moduleName
      * seulement, un administrateur non developpeur peut voir cet ecran.
+     *
+     * ETAPE 7.x : ce filet est aussi atteint depuis Router::manageServe()
+     * (routes /admin/api/..., appels AJAX createAction/updateAction/...)
+     * ou` echoer ce HTML produisait une reponse Content-Type text/html
+     * totalement incomprehensible pour le frontend JS ou un developpeur en
+     * train de tester son CRUD - voir TODO.md "Ecran degrade - reponse JSON
+     * en contexte API". Seul le mode page classique (Router::manage(),
+     * chargement HTML complet) garde l'ecran degrade visuel ci-dessous ;
+     * en contexte API (Router::$api_route), on retourne un tableau que
+     * Genesis::json_encode() serialise normalement plus haut dans la pile.
      */
-    private static function renderNotMonitored($entityName, $moduleClassOrName)
+    private static function renderNotMonitored($entityName, $moduleClassOrName, ?\Throwable $e = null)
     {
         global $viewdir, $moduledata;
 
@@ -368,6 +378,14 @@ class Request
 
         if (!$entityName && $moduleClassOrName && preg_match('/Controller$/', $moduleClassOrName)) {
             $entityName = preg_replace('/Controller$/', '', $moduleClassOrName);
+        }
+
+        if (\Router::$api_route) {
+            $detail = t('contenu non monitoré, veuillez contacter le développeur');
+            if (!__prod) {
+                $detail = $e ? $e->getMessage() : ('Classe manquante : ' . $moduleClassOrName);
+            }
+            return ['success' => false, 'detail' => $detail];
         }
 
         $blade = new \BladeD($viewdir, ROOT . "cache/views");
@@ -466,7 +484,7 @@ class Request
             //call_user_func(array($app, $function));
         } catch (\Throwable $e) {
             if (self::isClassNotFoundError($e)) {
-                return self::renderNotMonitored('', $ctrl);
+                return self::renderNotMonitored('', $ctrl, $e);
             }
             throw $e;
         }
