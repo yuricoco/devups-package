@@ -110,4 +110,80 @@ final class GeneratorNamespaceEmissionTest extends TestCase
         $this->assertStringContainsString("namespace devups\\ModuleDemo\\Form;", $contenu);
         $this->assertStringContainsString("class_alias(WidgetForm::class, 'WidgetForm');", $contenu);
     }
+
+    /**
+     * ETAPE 7.x : voir TODO.md "Response - centralisation des reponses
+     * controleur" - le controleur CRUD genere doit construire ses
+     * reponses via \Response (error()/message()/\Response::$data) au
+     * lieu de tableaux 'success'/'error' ecrits a la main, pour que tout
+     * nouveau module beneficie directement de dform.handleResponse()
+     * (message de succes pilote par le controleur, map d'erreurs par
+     * champ correcte).
+     */
+    public function testControllerGeneratorUsesResponseInsteadOfHandBuiltArrays(): void
+    {
+        (new \BackendGenerator())->controllerGenerator($this->entity(), false, 'devups', 'ModuleDemo');
+
+        $contenu = file_get_contents($this->workdir . '/Controller/WidgetController.php');
+
+        $this->assertStringContainsString('\Response::error($field, $message)', $contenu);
+        $this->assertStringContainsString("\\Response::message(t('Widget created successfully'))", $contenu);
+        $this->assertStringContainsString("\\Response::message(t('Widget updated successfully'))", $contenu);
+        $this->assertStringContainsString("\\Response::message(t('Item deleted successfully'))", $contenu);
+        $this->assertStringContainsString('return \Response::$data;', $contenu);
+        // createAction/updateAction/deleteAction/deletegroupAction ne
+        // construisent plus leur echec a la main - datatable()/formView()
+        // (hors scope de cette migration) gardent legitimement leur
+        // propre 'success' => true, non touche ici.
+        $this->assertStringNotContainsString("'success' => false", $contenu);
+    }
+
+    public function testFrontControllerGeneratorUsesResponseInsteadOfHandBuiltArrays(): void
+    {
+        (new \BackendGenerator())->controllerGenerator($this->entity(), true, 'devups', 'ModuleDemo');
+
+        $contenu = file_get_contents($this->workdir . '/Controller/WidgetFrontController.php');
+
+        $this->assertStringContainsString("\\Response::message('widget deleted successfully')", $contenu);
+        $this->assertStringContainsString('return \Response::$data;', $contenu);
+        $this->assertStringNotContainsString("'success' => true", $contenu);
+    }
+
+    public function testControllerGeneratorRoutesOneToOneRelationErrorsThroughResponseToo(): void
+    {
+        $entity = (object)[
+            'name' => 'Widget',
+            'attribut' => [],
+            'relation' => [(object)['entity' => 'Category', 'cardinality' => 'oneToOne']],
+        ];
+
+        (new \BackendGenerator())->controllerGenerator($entity, false, 'devups', 'ModuleDemo');
+
+        $contenu = file_get_contents($this->workdir . '/Controller/WidgetController.php');
+
+        $this->assertStringContainsString("\\Response::set('Category', \$Category)", $contenu);
+        $this->assertStringNotContainsString("'success' => false", $contenu);
+    }
+
+    public function testGeneratedControllerCompilesWithoutSyntaxErrors(): void
+    {
+        $entity = (object)[
+            'name' => 'Widget',
+            'attribut' => [
+                (object)['name' => 'photo', 'formtype' => 'image', 'datatype' => 'string'],
+                (object)['name' => 'createdat', 'formtype' => 'text', 'datatype' => 'datetime', 'defaultvalue' => true],
+            ],
+            'relation' => [(object)['entity' => 'Category', 'cardinality' => 'oneToOne']],
+        ];
+
+        (new \BackendGenerator())->controllerGenerator($entity, false, 'devups', 'ModuleDemo');
+        (new \BackendGenerator())->controllerGenerator($entity, true, 'devups', 'ModuleDemo');
+
+        foreach (['WidgetController.php', 'WidgetFrontController.php'] as $file) {
+            $output = [];
+            $status = null;
+            exec('php -l ' . escapeshellarg($this->workdir . '/Controller/' . $file), $output, $status);
+            $this->assertSame(0, $status, implode("\n", $output));
+        }
+    }
 }

@@ -5364,3 +5364,60 @@ ce pilote plutot que d'ajouter un test superficiel.
 
 PHPStan niveau 6 regenere (6013 -> 6015, +2 nouveaux appels a `t()`,
 convention deja etablie).
+## Response - generateur CRUD (`BackendGenerator.php`) aligne sur les deux pilotes
+
+Derniere etape de la centralisation des reponses controleur (suite des
+3 sections precedentes) : tout NOUVEAU module genere via
+`core:g:crud`/`controllerGenerator()` sort desormais directement avec
+le pattern valide sur les deux pilotes (`Dvups_adminFrontController`,
+`ConfigurationController`), au lieu de l'ancien tableau fige
+`'success' => false/true, 'error' => ..., 'detail' => ''` qui serait
+reste la norme pour tout module futur sinon.
+
+Modifie dans `defaultCtrlContent()` (template admin) et
+`frontCtrlContent()` (template API/front) :
+- `createAction`/`updateAction` (et le bloc relation `oneToOne`
+  genere separement - meme filet) : la boucle d'erreur de validation
+  passe par `\Response::error($field, $message)` par champ (au lieu
+  d'un seul tableau `'error' => $this->error`) ; le succes appelle
+  `\Response::message(t('Xxx created/updated successfully'))` - texte
+  generique generique (anglais, coherent avec le reste du template -
+  "Manage Xxx", "Detail Xxx", "Item deleted successfully" deja
+  presents) a adapter/traduire au cas par cas comme pour tout texte
+  genere.
+- `deleteAction`/`deletegroupAction` (admin) et
+  `create`/`detail`/`update`/`delete` (front) : memes remplacements
+  mecaniques `return array(...)` -> `\Response::set()/message()` +
+  `return \Response::$data;`.
+
+Teste a trois niveaux :
+1. `tests/Integration/GeneratorNamespaceEmissionTest.php` (meme
+   fichier que les tests namespace/alias existants, meme style) :
+   4 nouveaux tests - le controleur genere (admin ET front) contient
+   bien les appels `\Response::`, plus plus trace de
+   `'success' => false` ; le bloc relation oneToOne route aussi par
+   `\Response::set()` ; et un test de compilation reelle
+   (`php -l`) sur un controleur genere avec relation + attributs
+   image/datetime (les branches conditionnelles du generateur), pour
+   couvrir les cas plus rares que le cas nu.
+2. Verification manuelle (`php -r`) de la sortie generee pour
+   plusieurs combinaisons d'entites (vide, avec relation+attributs) -
+   `php -l` propre dans tous les cas.
+3. **Conditions reelles** : `BackendGenerator.php` synchronise dans le
+   sandbox, `php devups core:g:crud 'devupstest\ModuleSlide\slide'`
+   relance (meme module deja utilise dans les sections precedentes) -
+   `SlideController.php` regenere avec le nouveau pattern, creation
+   d'une nouvelle slide verifiee dans le navigateur : toast
+   **"Slide created successfully"** - confirme que le texte vient bien
+   du generateur (`Response::message()`), pas d'un texte fige cote JS.
+
+PHPStan niveau 6 propre (le contenu genere est du texte dans une
+chaine PHP, pas du code analyse directement - aucune nouvelle entree
+de baseline necessaire pour `BackendGenerator.php` lui-meme).
+
+**Cette etape cloture la centralisation `Response` telle que demandee
+initialement** (pilotes + generateur + helper JS) - ce qui reste
+ouvert, deja note dans les sections precedentes : migrer
+`reportingmodelForm.js`/`tree_item_imageForm.js` vers
+`dform.handleResponse()`, et les deux bugs separes sur l'export CSV
+(fonction JS manquante, connexion DB dans `exportCsv()`).
