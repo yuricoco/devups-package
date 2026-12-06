@@ -20335,7 +20335,7 @@ parameters:
 		-
 			message: '#^Function t not found\.$#'
 			identifier: function.notFound
-			count: 1
+			count: 3
 			path: src/devups/ModuleConfig/Controller/ConfigurationController.php
 
 		-

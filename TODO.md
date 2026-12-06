@@ -5318,3 +5318,49 @@ de s'y engager :
 - implementer `ddatatable.exportcsv()`/`importcsv()` cote JS ;
 - corriger l'initialisation de connexion dans
   `Datatable::exportCsv()` (`new Lazyloading()` vs `$this->lazyloading()`).
+## Response - second module migre a titre de pilote (`ConfigurationController`)
+
+Suite directe des deux sections precedentes : `ConfigurationController`
+(`src/devups/ModuleConfig/Controller/`) choisi comme second module
+pilote (apres le fix ponctuel sur `Dvups_adminFrontController`), un
+vrai module livre avec le framework (contrairement a `SlideController`,
+qui vit uniquement dans le sandbox `test/app`) - donc teste a la fois
+en conditions reelles (sandbox) et couvert par le meme chemin de code
+que n'importe quel autre module du depot.
+
+`createAction()`/`updateAction()`/`deleteAction()`/`deletegroupAction()`
+reecrits pour passer par `\Response::error()`/`\Response::message()`
+au lieu de construire le tableau a la main - et, nouveaute cle :
+`Response::message(t('Configuration ajoutée/mise à jour avec succès!'))`
+remplace le `'detail' => ''` fige d'avant, ce qui fait que le toast
+affiche desormais le texte choisi par le CONTROLEUR plutot que le
+texte generique fige cote JS (`dform.handleResponse()`, voir section
+precedente, l'utilise directement si present).
+
+Verifie en conditions reelles dans le sandbox (module Configuration,
+qui existe aussi dans test/app) :
+- creation : toast **"Configuration ajoutée avec succès!"** (le texte
+  vient bien du controleur, pas du texte de secours JS) + ligne
+  ajoutee.
+- mise a jour : reponse JSON confirmee avec
+  `"detail":"Configuration mise à jour avec succès!"`.
+- erreur de validation reelle (cle dupliquee, contrainte deja
+  existante dans l'entite) : rendu inline correct,
+  `"_key : Une constante avec la même clé existe déjà."` - premiere
+  fois que le chemin erreur de `Response::error()` est verifie avec
+  une VRAIE erreur de validation (les sections precedentes utilisaient
+  des erreurs synthetiques).
+
+Les cles `action`/`action_form` (presentes dans l'ancien code, jamais
+lues cote JS - grep verifie) ont ete abandonnees au passage.
+
+Pas de nouveau test PHPUnit ajoute pour cette migration : aucun test
+existant n'exerce les actions du controleur (seul
+`tests/Integration/ConfigurationTest.php` existe, et il couvre
+l'entite `Configuration`, pas le controleur) ; la verification
+navigateur ci-dessus couvre le golden path et le cas d'erreur reel -
+decision deliberee de ne pas construire un harnais HTTP complet pour
+ce pilote plutot que d'ajouter un test superficiel.
+
+PHPStan niveau 6 regenere (6013 -> 6015, +2 nouveaux appels a `t()`,
+convention deja etablie).

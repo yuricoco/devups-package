@@ -49,39 +49,40 @@ class ConfigurationController extends Controller{
 
         $configuration = $this->form_fillingentity(new \Configuration(), $configuration_form);
         if ( $this->error ) {
-            return 	array(	'success' => false,
-                            'configuration' => $configuration,
-                            'action' => 'create', 
-                            'error' => $this->error);
-        } 
-        
+            foreach ($this->error as $field => $message) {
+                \Response::error($field, $message);
+            }
+            \Response::set('configuration', $configuration);
+            return \Response::$data;
+        }
 
         $id = $configuration->__insert();
-        return 	array(	'success' => true,
-                        'configuration' => $configuration,
-                        'tablerow' => \ConfigurationTable::init()->router()->getSingleRowRest($configuration),
-                        'detail' => '');
+        \Response::set('configuration', $configuration);
+        \Response::set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration));
+        \Response::message(t('Configuration ajoutée avec succès!'));
+        return \Response::$data;
 
     }
 
     public function updateAction($id, $configuration_form = null){
         extract($_POST);
-            
+
         $configuration = $this->form_fillingentity(new \Configuration($id), $configuration_form);
-     
+
         if ( $this->error ) {
-            return 	array(	'success' => false,
-                            'configuration' => $configuration,
-                            'action_form' => 'update&id='.$id,
-                            'error' => $this->error);
+            foreach ($this->error as $field => $message) {
+                \Response::error($field, $message);
+            }
+            \Response::set('configuration', $configuration);
+            return \Response::$data;
         }
-        
+
         $configuration->__update();
-        return 	array(	'success' => true,
-                        'configuration' => $configuration,
-                        'tablerow' => \ConfigurationTable::init()->router()->getSingleRowRest($configuration),
-                        'detail' => '');
-                        
+        \Response::set('configuration', $configuration);
+        \Response::set('tablerow', \ConfigurationTable::init()->router()->getSingleRowRest($configuration));
+        \Response::message(t('Configuration mise à jour avec succès!'));
+        return \Response::$data;
+
     }
     
 
@@ -102,23 +103,22 @@ class ConfigurationController extends Controller{
     }
     
     public function deleteAction($id){
-    
+
         $configuration = \Configuration::find($id);
         $configuration->__delete();
-        
-        return 	array(	'success' => true, 
-                        'detail' => t('Item deleted successfully'));
-                         
+
+        \Response::message(t('Item deleted successfully'));
+        return \Response::$data;
+
     }
-    
+
 
     public function deletegroupAction($ids)
     {
 
         \Configuration::where("this.id")->in($ids)->delete();
 
-        return array('success' => true,
-                'detail' => ''); 
+        return \Response::$data;
 
     }
 
