@@ -5216,3 +5216,58 @@ sur une propriete statique non declaree via `::` est une erreur fatale
 ("Access to undeclared static property"), pas un no-op silencieux :
 si ce chemin d'export est atteint, la requete plante. A verifier/
 corriger separement (hors de cette etape Response).
+## Helper JS generique pour les reponses controleur (`dform.handleResponse`)
+
+Suite directe de la section precedente ("Response - centralisation des
+reponses controleur") : chaque callback de soumission de formulaire
+(`dform.callbackcreate`/`callbackupdate`) reimplementait a la main la
+meme logique `success`/`redirect`/`reload`/toast/`binderror`, avec un
+message de succes fige en dur cote JS (ignorant tout ce que le
+controleur PHP aurait pu vouloir dire via `Response::message()`).
+
+Ajout de `dform.handleResponse(response, options)`
+(`dclass/devupsjs/dform.js`) qui centralise ce traitement :
+- `success` + `redirect`/`reload` : navigue/recharge (inchange).
+- `success` : toast avec `response.detail` si le controleur l'a
+  rempli (`Response::message()`), sinon `options.successMessage` en
+  secours ; puis `options.onSuccess(response)` pour le comportement
+  specifique (mettre a jour une datatable, etc.).
+- echec + `response.error` + `options.inline` : rendu inline dans le
+  formulaire (reutilise `binderror()`, comportement admin existant
+  inchange).
+- echec + `response.error` sans `options.inline` : pas de formulaire
+  visible (ex. upload, action hors modal) -> toast recapitulant la map
+  champ=>message.
+- echec sans `response.error` : toast avec `response.detail`, ou un
+  message generique de secours.
+
+`callbackcreate`/`callbackupdate` recables dessus - **comportement
+strictement identique** pour tout controleur existant (aucun n'appelle
+encore `Response::message()`, donc `response.detail` est toujours vide
+et le texte de secours gagne, inchange).
+
+Verifie en conditions reelles dans le sandbox (`test/app`, module
+Slide genere, deja utilise pour les sections precedentes) :
+creation reussie (toast + ligne ajoutee + fermeture modale,
+identique a avant), erreur de validation en ligne (`#form-error`/
+alerte dans la modale), puis les 4 autres branches (message serveur
+prioritaire sur le texte par defaut, callback onSuccess invoque dans
+tous les cas de succes, toast non-inline sur erreur de champ, message
+generique de secours) verifiees via `model.notify` instrumente dans
+la page reelle (pas de harnais simule).
+
+**Note de session** : la navigation directe vers `/admin/{entite}`
+(essayee par habitude sur Slide/Project/Status) echoue uniformement
+avec "You may create method XxxView in entity." - ce n'est pas une
+regression, c'est simplement la mauvaise URL ; la vraie route liste
+passe par le menu admin (`/admin/{composant}/{Module}/{entite}/list`).
+
+**Hors scope de cette etape, a traiter ensuite** : migrer
+`reportingmodelForm.js::loadFromFile()` (actuellement un `alert()`
+brut sur echec) et `tree_item_imageForm.js` (upload d'image, erreur
+non geree - `// todo handle error message of upload image` deja present
+dans le code) vers `dform.handleResponse()`, une fois le pattern
+confirme sur un second module ; puis, a terme, faire produire par le
+generateur de CRUD (`BackendGenerator.php`) du code appelant
+`\Response` cote PHP pour que `response.detail`/`response.error`
+soient systematiquement remplis plutot que vides par defaut.
