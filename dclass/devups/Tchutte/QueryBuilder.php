@@ -732,6 +732,17 @@ class QueryBuilder extends \DBAL
 
     /**
      * document https://sql.sh/fonctions/date_format
+     *
+     * ETAPE 8.1 : parametree - $value etait interpole directement dans le
+     * SQL (sans guillemets pour whereDay/whereMonth/whereYear, entre
+     * guillemets simples SANS echappement pour whereDate/whereHour) alors
+     * que where()/whereIn()/whereLike()/between() avaient deja ete repris
+     * dans la meme campagne de durcissement (ETAPE B/C, v7.1) - oubliees a
+     * l'epoque. Injection SQL immediate pour tout appelant passant une
+     * valeur venue d'une requete HTTP (filtre de date dans un datatable).
+     * $column reste interpole : ce n'est jamais une valeur mais un NOM DE
+     * COLONNE (identifiant SQL), fourni par l'appelant (code).
+     *
      * @param $column
      * @param $value
      * @param $link
@@ -739,36 +750,42 @@ class QueryBuilder extends \DBAL
      */
     public function whereDay($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%d') = " . $value;
+        $attrib = $this->nextInParam('day');
+        $this->_where .= " $link DATE_FORMAT($column, '%d') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereMonth($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%m') = " . $value;
+        $attrib = $this->nextInParam('month');
+        $this->_where .= " $link DATE_FORMAT($column, '%m') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereYear($column, $value, $link = 'AND')
     {
-        $this->_where .= " $link DATE_FORMAT($column, '%Y') = " . $value;
+        $attrib = $this->nextInParam('year');
+        $this->_where .= " $link DATE_FORMAT($column, '%Y') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereDate($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%Y-%m-%d') = '$value' ";
+        $attrib = $this->nextInParam('date');
+        $this->_where .= " $link DATE_FORMAT($column, '%Y-%m-%d') = :$attrib ";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereHour($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%H') = '$value'  ";
+        $attrib = $this->nextInParam('hour');
+        $this->_where .= " $link DATE_FORMAT($column, '%H') = :$attrib  ";
         //        $this->_where .= " $link DATE_FORMAT($column, '%H:%i:%s') = '$value'  ";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
@@ -938,16 +955,20 @@ class QueryBuilder extends \DBAL
                         $this->parameters[$attrib] = $value;
                     }
                 } elseif (strtolower($operator) == "like") {
-                    // CORRECTIF : c'etait $operator (litteralement
-                    // la chaine "like"/"LIKE"...) qui etait interpole ici,
-                    // jamais $value - `where('x','LIKE','foo')` produisait
-                    // `LIKE '%LIKE%'`. Interpolation SQL directe, sans
-                    // parametre lie : AUCUN appelant de ce depot n'atteint
-                    // cette branche avec une valeur venue d'une requete HTTP
-                    // (verifie par recherche exhaustive, voir le rapport),
-                    // mais corrige quand meme - une chaine utilisateur ici
-                    // serait une injection.
-                    $this->_where .= " LIKE '%" . $value . "%' ";
+                    // CORRECTIF (historique) : c'etait $operator
+                    // (litteralement la chaine "like"/"LIKE"...) qui etait
+                    // interpole ici, jamais $value - `where('x','LIKE','foo')`
+                    // produisait `LIKE '%LIKE%'`.
+                    // ETAPE 8.1 : $value reste parametree desormais (comme
+                    // whereLike()) au lieu d'etre interpolee entre
+                    // guillemets simples sans echappement - cette branche
+                    // n'etait atteinte par aucun appelant du depot avec une
+                    // valeur HTTP au moment du precedent correctif, mais
+                    // "aucun appelant aujourd'hui" n'est pas une garantie
+                    // structurelle contre un futur appelant.
+                    $attrib = $this->nextLikeParam($attrib);
+                    $this->_where .= " LIKE :$attrib ";
+                    $this->parameters[$attrib] = '%' . $value . '%';
                 } else {
                     $this->_where .= " = :" . $attrib;
                     $this->parameters[$attrib] = $operator;

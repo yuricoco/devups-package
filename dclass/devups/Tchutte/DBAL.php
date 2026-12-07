@@ -301,10 +301,19 @@ class DBAL extends Database
                 if ($direction == "lr") {
 
                     $persistecollection = false;
-                    $sql = "update `" . $entityTable . "` set " . $this->table . "_id = $id where id = " . $entity->getId();
+                    // ETAPE 8.1 : $id et $entity->getId() lies en parametre
+                    // au lieu d'etre concatenes directement dans le SQL -
+                    // seul endroit du fichier qui construisait encore un
+                    // UPDATE par concatenation pure. $entityTable et
+                    // $this->table restent interpoles : ce sont des NOMS DE
+                    // TABLE/COLONNE (identifiants SQL), pas des valeurs,
+                    // construits plus haut a partir du nom de classe de
+                    // l'entite (jamais d'une entree utilisateur directe).
+                    $sql = "update `" . $entityTable . "` set " . $this->table . "_id = :lr_parent_id where id = :lr_entity_id";
 
                     $query = $this->link->prepare($sql);
-                    $success = $query->execute() or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values, $entityTable));
+                    $success = $query->execute(['lr_parent_id' => $id, 'lr_entity_id' => $entity->getId()])
+                        or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values, $entityTable));
                     $this->link = null;
                 } else {
 

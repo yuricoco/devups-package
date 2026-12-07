@@ -84,4 +84,27 @@ final class LazyloadingInjectionTest extends HttpTestCase
     {
         $this->datatable('label:btw=' . rawurlencode("x'_y'"));
     }
+
+    /**
+     * ETAPE 8.1 : la cle de filtre ("colonne:operateur") part comme
+     * IDENTIFIANT SQL (entre backticks, via QueryBuilder::where()/
+     * whereInReverse()) sans jamais etre verifiee contre les colonnes
+     * reelles de l'entite - contrairement a la valeur, un identifiant ne
+     * peut pas etre lie en parametre PDO. Desormais filtre par liste
+     * blanche (Lazyloading::allowedColumns()) : un nom de colonne inconnu
+     * est silencieusement ignore (journalise), jamais transmis a
+     * QueryBuilder - la requete reste valide (200, success) au lieu de
+     * planter ou d'exposer une colonne/table arbitraire.
+     */
+    public function testUnknownColumnKeyIsIgnoredInsteadOfReachingTheQueryBuilder(): void
+    {
+        $data = $this->datatable('thiscolumndoesnotexistatall:in=1,2');
+
+        // Le filtre inconnu est ignore : le resultat est celui d'une
+        // requete SANS ce filtre (les 3 lignes crees en setUp restent
+        // presentes), pas une erreur ni un resultat vide.
+        $tablebody = $data['datatable']['tablebody'] ?? '';
+        $this->assertStringContainsString('etapeb3_alpha', $tablebody);
+        $this->assertStringContainsString('etapeb3_beta', $tablebody);
+    }
 }

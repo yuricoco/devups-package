@@ -92,4 +92,72 @@ final class QueryBuilderWhereTest extends DatabaseTestCase
     {
         $this->assertSame(0, (int)\Dvups_lang::select()->whereBetween('this.name', ["x'", "y'"])->count());
     }
+
+    /**
+     * ETAPE 8.1 : whereDay()/whereMonth()/whereYear()/whereDate()/whereHour()
+     * interpolaient $value directement dans le SQL (sans guillemets pour les
+     * trois premieres, entre guillemets simples SANS echappement pour les
+     * deux dernieres) - oubliees lors de la campagne de durcissement ETAPE
+     * B/C (v7.1) qui avait repris where()/whereIn()/whereLike()/between().
+     * Desormais liees en parametre comme le reste du fichier. "this.name"
+     * n'est pas une colonne date : DATE_FORMAT() y retourne NULL (aucune
+     * ligne ne correspond, jamais d'erreur SQL) - suffisant pour verifier
+     * qu'une valeur contenant une apostrophe/tentative d'injection ne casse
+     * ni ne contourne la requete.
+     */
+    public function testWhereDayWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::select()->whereDay('this.name', "1' OR '1'='1")->count());
+    }
+
+    public function testWhereMonthWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::select()->whereMonth('this.name', "1' OR '1'='1")->count());
+    }
+
+    public function testWhereYearWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::select()->whereYear('this.name', "1' OR '1'='1")->count());
+    }
+
+    public function testWhereDateWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::select()->whereDate('this.name', "2026-01-01' OR '1'='1")->count());
+    }
+
+    public function testWhereHourWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::select()->whereHour('this.name', "1' OR '1'='1")->count());
+    }
+
+    /**
+     * ETAPE 8.1 : branche "like" bypass de where() interpolait $value entre
+     * guillemets simples sans echappement : `LIKE '%" . $value . "%'`.
+     * Cette branche n'est atteinte QUE par un operateur en MAJUSCULE/casse
+     * mixte ("LIKE", pas "like") - "like" en minuscule est deja present
+     * dans $this->operators et passe par la branche parametree normale
+     * (testWhereOperatorLikeStillMatchesANormalSubstring ci-dessous).
+     * Desormais liee en parametre comme whereLike().
+     */
+    public function testWhereOperatorUppercaseLikeWithAnInjectionAttemptDoesNotErrorOrOvermatch(): void
+    {
+        $this->assertSame(0, (int)\Dvups_lang::where('this.name', 'LIKE', "x' OR '1'='1")->count());
+    }
+
+    public function testWhereOperatorUppercaseLikeStillMatchesANormalSubstring(): void
+    {
+        $this->assertSame(1, (int)\Dvups_lang::where('this.name', 'LIKE', 'Zero')->count());
+    }
+
+    /**
+     * "like" en minuscule (branche in_array($this->operators), deja
+     * parametree avant ce correctif) ne rajoute PAS les "%" lui-meme,
+     * contrairement a la branche bypass "LIKE" ci-dessus et a
+     * whereLike() - au contraire de son nom, c'est une comparaison exacte
+     * sauf si l'appelant fournit lui-meme les jokers dans $value.
+     */
+    public function testWhereOperatorLowercaseLikeStillMatchesWithExplicitWildcards(): void
+    {
+        $this->assertSame(1, (int)\Dvups_lang::where('this.name', 'like', '%Zero%')->count());
+    }
 }
