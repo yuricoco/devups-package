@@ -5,7 +5,7 @@ décrivent les entités), Devups génère entités Doctrine, formulaires, tables
 contrôleurs, et fournit un back-office de suivi prêt à l'emploi (rôles, configuration,
 CMS, arbres, notifications, mails...).
 
-Version actuelle : **8.0.0** - voir [`CHANGELOG.md`](CHANGELOG.md) pour le détail
+Version actuelle : **8.0.1** - voir [`CHANGELOG.md`](CHANGELOG.md) pour le détail
 de chaque version et [`UPGRADE-8.0.md`](UPGRADE-8.0.md) pour le guide de
 migration complet (ruptures lot par lot, avant/apres/comment migrer) depuis
 la 7.1.

@@ -2,7 +2,43 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
-## [8.0.0] - 2026-12-07 - modernisation (Chantier v8.0)
+## [8.0.1] - 2026-12-07 - corrections et outillage post-chantier
+
+### Corrections
+
+- **Session expirée** : une page admin demandée sans session valide
+  laissait fuiter le corps JSON brut (`{"success":false,"detail":
+  "forbidden"}`) au lieu de rediriger vers la connexion - `header()`
+  sans `die()` laissait l'exécution continuer jusqu'à produire une
+  réponse dont le code HTTP n'était plus 3xx. Redirige maintenant vers
+  `admin/login.php`, puis ramène l'utilisateur vers la page qu'il
+  voulait voir une fois connecté (`dv_valid_local_redirect()`,
+  anti-open-redirect).
+- **Suppression multiple (datatables)** : `ddatatable.js::groupdelete()`
+  appelait encore l'ancien formalisme d'URL (`?path=entity.action`) que
+  `Router::manageServe()` ne lit plus (code mort depuis un routage
+  antérieur) - la requête échouait silencieusement (sortie de
+  `var_dump` au lieu de JSON). Corrigé pour utiliser
+  `Drequest.adminApi()`, le même appel que `model._delete()`/
+  `_edit()`/`_new()`.
+- `phpmailer/phpmailer` `^6.6` → `^7.0` - seule plage non bloquée par
+  les alertes de sécurité Packagist sur `^6.6`-`6.12` ; aucun changement
+  de code (API utilisée inchangée, PHP ≥ 8.3 déjà requis).
+
+### Nouveau (outillage)
+
+- **`php devups schema:update --force`** enchaîne désormais diff
+  Doctrine → fichier de `database/migration/` → `migrate --force`
+  (tracking `dvups_migration`, idempotence, aperçu automatique) au lieu
+  d'exécuter le SQL directement hors migration (dette documentée dans
+  `TODO.md`, "D8").
+- **`php devups bench` / `bench:compare`** : mesure le temps de réponse
+  d'un jeu de routes sur un serveur déjà lancé et écrit un instantané
+  versionné dans `benchmarks/<version>.json`, pour comparer deux
+  versions a posteriori (médiane, delta ms/%). Une première baseline
+  (`v8.0.0`) est déjà déposée.
+
+## [8.0.0] - 2026-11-21 - modernisation (Chantier v8.0)
 
 **PHP 8.3 minimum (8.2 en fin de vie).** Intégration continue sur PHP
 8.3, 8.4 et 8.5. Voir [`UPGRADE-8.0.md`](UPGRADE-8.0.md) pour le détail
@@ -59,40 +95,6 @@ que les ruptures, lot par lot.
 Vérifié par : la suite de tests complète (454 tests, 0 échec) et
 `composer phpstan` sans erreur, à chaque commit de ce chantier, sur la
 matrice CI PHP 8.3/8.4/8.5.
-
-### Corrections (avant publication)
-
-- **Session expirée** : une page admin demandée sans session valide
-  laissait fuiter le corps JSON brut (`{"success":false,"detail":
-  "forbidden"}`) au lieu de rediriger vers la connexion - `header()`
-  sans `die()` laissait l'exécution continuer jusqu'à produire une
-  réponse dont le code HTTP n'était plus 3xx. Redirige maintenant vers
-  `admin/login.php`, puis ramène l'utilisateur vers la page qu'il
-  voulait voir une fois connecté (`dv_valid_local_redirect()`,
-  anti-open-redirect).
-- **Suppression multiple (datatables)** : `ddatatable.js::groupdelete()`
-  appelait encore l'ancien formalisme d'URL (`?path=entity.action`) que
-  `Router::manageServe()` ne lit plus (code mort depuis un routage
-  antérieur) - la requête échouait silencieusement (sortie de
-  `var_dump` au lieu de JSON). Corrigé pour utiliser
-  `Drequest.adminApi()`, le même appel que `model._delete()`/
-  `_edit()`/`_new()`.
-- `phpmailer/phpmailer` `^6.6` → `^7.0` - seule plage non bloquée par
-  les alertes de sécurité Packagist sur `^6.6`-`6.12` ; aucun changement
-  de code (API utilisée inchangée, PHP ≥ 8.3 déjà requis).
-
-### Nouveau (outillage)
-
-- **`php devups schema:update --force`** enchaîne désormais diff
-  Doctrine → fichier de `database/migration/` → `migrate --force`
-  (tracking `dvups_migration`, idempotence, aperçu automatique) au lieu
-  d'exécuter le SQL directement hors migration (dette documentée dans
-  `TODO.md`, "D8").
-- **`php devups bench` / `bench:compare`** : mesure le temps de réponse
-  d'un jeu de routes sur un serveur déjà lancé et écrit un instantané
-  versionné dans `benchmarks/<version>.json`, pour comparer deux
-  versions a posteriori (médiane, delta ms/%). Une première baseline
-  (`v8.0.0`) est déjà déposée.
 
 ## [7.1.0] - 2026-11-09 - finitions et dettes du cœur (ÉTAPES A à F)
 
