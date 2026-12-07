@@ -523,6 +523,40 @@ Logique dans `dclass/devups/Migration/MigrationRunner.php` (testée dans
 dry-run, refus d'une migration destructive, `--force`, `--step`,
 migration PHP, `migrate:status`, marquage de base de départ).
 
+### Comparer deux versions (`bench` / `bench:compare`)
+
+Mesure le temps de réponse d'un jeu de routes sur un serveur **déjà
+lancé** (`php devups serve`, ou n'importe quelle instance réelle) et
+dépose un instantané daté/versionné dans `benchmarks/<version>.json` :
+
+```
+php devups bench                              # version = dernier tag git, routes par defaut (admin/login.php)
+php devups bench v8.0.0                       # force explicitement le nom de version
+php devups bench --routes=admin/login.php,web/index.php --n=50
+php devups bench --base-url=http://127.0.0.1:8080 v8.0.0-local
+```
+
+Puis, une fois deux instantanés écrits (par exemple avant/après une
+release) :
+
+```
+php devups bench:compare v7.1.0 v8.0.0
+```
+
+affiche, route par route, la médiane avant/après et le delta (ms et %).
+`bench:compare` accepte aussi un chemin de fichier direct (utile hors de
+`benchmarks/`, ex. deux instantanés produits par des checkouts
+différents).
+
+Mesure uniquement le temps de réponse HTTP (médiane sur `--n` requêtes,
+une requête de chauffe écartée) - pas de comparaison automatique de
+fonctionnalités ou de concepts, qui reste qualitative et a sa place dans
+`CHANGELOG.md`. `benchmarks/*.json` est versionné : un instantané par
+release donne un historique comparable dans le temps, pas seulement
+d'une version à la suivante.
+
+Logique dans `dclass/devups/Bench/BenchRunner.php`.
+
 ## Documentation
 
 - API (OpenAPI / Swagger), routes front (JWT) uniquement, sans authentification : `/documentation/`

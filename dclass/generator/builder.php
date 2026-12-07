@@ -411,6 +411,84 @@ if ($argv[1] === 'upgrade:entities') {
     die;
 }
 
+if ($argv[1] === 'bench') {
+    // ETAPE 8.x : mesure le temps de reponse d'un jeu de routes sur un
+    // serveur DEJA LANCE (php devups serve) et ecrit l'instantane sous
+    // benchmarks/<version>.json, pour comparer plus tard deux versions
+    // avec `bench:compare` sans avoir a rejouer les memes mesures a la
+    // main a chaque fois (CHANGELOG.md dit CE qui a change, bench dit DE
+    // COMBIEN c'est plus rapide/lent).
+    require __DIR__ . '/../devups/Bench/BenchRunner.php';
+
+    $version = null;
+    $routes = null;
+    $n = 20;
+    $baseUrl = null;
+    foreach (array_slice($argv, 2) as $arg) {
+        if (str_starts_with($arg, '--routes='))
+            $routes = array_values(array_filter(array_map('trim', explode(',', substr($arg, 9)))));
+        elseif (str_starts_with($arg, '--n='))
+            $n = (int)substr($arg, 4);
+        elseif (str_starts_with($arg, '--base-url='))
+            $baseUrl = substr($arg, 11);
+        elseif (substr($arg, 0, 2) !== '--')
+            $version = $arg;
+    }
+
+    try {
+        $result = \dclass\devups\Bench\BenchRunner::run(array_filter([
+            'version' => $version,
+            'routes' => $routes,
+            'n' => $n,
+            'base_url' => $baseUrl,
+        ], fn($v) => $v !== null));
+    } catch (\RuntimeException $exception) {
+        echo "\n[ECHEC] " . $exception->getMessage() . "\n";
+        die;
+    }
+
+    $file = \dclass\devups\Bench\BenchRunner::writeResult($result);
+
+    echo "\nBenchmark '" . $result['version'] . "' (" . $result['n'] . " requete(s)/route, commit " . ($result['commit'] ?? '?') . ") :\n\n";
+    foreach ($result['routes'] as $route => $stats)
+        echo "  " . $route . " : mediane " . $stats['median_ms'] . " ms (min " . $stats['min_ms'] . ", p95 " . $stats['p95_ms'] . ", moyenne " . $stats['mean_ms'] . ")\n";
+
+    echo "\nEcrit dans " . $file . "\n";
+    die;
+}
+
+if ($argv[1] === 'bench:compare') {
+    require __DIR__ . '/../devups/Bench/BenchRunner.php';
+
+    if (!isset($argv[2], $argv[3])) {
+        echo "\n > usage : php devups bench:compare <version-avant> <version-apres>\n";
+        die;
+    }
+
+    try {
+        $diff = \dclass\devups\Bench\BenchRunner::compare($argv[2], $argv[3]);
+    } catch (\RuntimeException $exception) {
+        echo "\n[ECHEC] " . $exception->getMessage() . "\n";
+        die;
+    }
+
+    echo "\n" . $diff['before']['version'] . " (" . ($diff['before']['date'] ?? '?') . ")"
+        . "  ->  " . $diff['after']['version'] . " (" . ($diff['after']['date'] ?? '?') . ")\n\n";
+
+    foreach ($diff['routes'] as $route => $row) {
+        if ($row['before_median_ms'] === null || $row['after_median_ms'] === null) {
+            echo "  " . $route . " : absent d'un des deux instantanes, ignore.\n";
+            continue;
+        }
+        $sign = $row['delta_ms'] > 0 ? '+' : '';
+        echo "  " . $route . " : " . $row['before_median_ms'] . " ms -> " . $row['after_median_ms'] . " ms "
+            . "(" . $sign . $row['delta_ms'] . " ms, " . $sign . $row['delta_pct'] . "%)\n";
+    }
+
+    echo "\n";
+    die;
+}
+
 if ($argv[1] === 'transaction:rollback') {
 
     $lastdump = ROOT . 'database/dump/dump_' . $argv[2] . '.sql';
