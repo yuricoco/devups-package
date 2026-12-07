@@ -5065,6 +5065,25 @@ VPS de production) vit entierement dans le depot separe `devups-docs`
 (`.github/workflows/deploy.yml`) - hors scope de ce depot et de ce
 fichier, volontairement non detaille ici.
 
+**Correction de domaine et SEO.** L'URL configuree (`docs.devups.dev`)
+appartenait en realite a un produit SaaS tiers sans rapport - domaine
+jamais possede par l'utilisateur. Corrigee vers le vrai domaine,
+`devups.spacekola.com` (`url` dans `docusaurus.config.js`, liens
+`llms.txt`/`llms-full.txt` du footer) ; DNS et vhost/TLS du VPS restent
+a faire separement (hors scope agent, necessite acces SSH). A cette
+occasion, referencement ameliore : `static/robots.txt` ajoute, plugin
+sitemap Docusaurus active (`/search` exclu), metadonnees globales
+(keywords, og:type, og:site_name). Bug corrige a la source : sans
+`description` en frontmatter, Docusaurus prenait le premier titre de
+section comme meta description (ex. "1.1 En une phrase") - un nouveau
+script partage (`docs-site/scripts/seo-excerpt.mjs`) derive desormais
+une description propre depuis le corps de chaque chapitre, branche
+dans `migrate-tuto.mjs` et `sync-upgrade-guides.mjs` (jamais ecrit a la
+main dans `docs/reference/`/`docs/migration/`, conformement au principe
+de source unique de verite ci-dessus). Descriptions ajoutees a la main
+pour les Tomes 5/6 (maintenus hors generation) et les pages Demarrage/
+Guides/accueil.
+
 ## Migrations - `--force` enchaine l'apercu et l'execution (ETAPE Q, suite)
 
 `php devups migrate --force` sautait la confirmation d'une migration
