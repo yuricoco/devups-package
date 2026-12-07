@@ -704,10 +704,9 @@ class DBAL extends Database
                     // celle fournie pour cette langue, sinon celle fournie
                     // pour la langue par defaut, sinon une chaine vide -
                     // jamais plus une colonne manquante de l'INSERT.
-                    $perLang = is_array($objarray[$key] ?? null) ? $objarray[$key] : [];
-                    $keyvalue[$key] = $perLang[$lang->getIso_code()]
-                        ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
-                        ?? '';
+                    // ETAPE 8.1 : repli calcule par resolveTranslatedValue(),
+                    // point UNIQUE partage par les 4 sites (voir sa doc).
+                    $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key] ?? null, $lang->getIso_code(), $defaultIso);
                 }
                 $keyvalue["lang_id"] = $lang->getId();
                 $keyvalue[$this->table . "_id"] = $id;
@@ -843,10 +842,9 @@ class DBAL extends Database
 
                 $keyvalue = [];
                 foreach ($objectinst->dvtranslated_columns as $key) {
-                    $perLang = is_array($objarray[$key] ?? null) ? $objarray[$key] : [];
-                    $keyvalue[$key] = $perLang[$iso]
-                        ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
-                        ?? '';
+                    // ETAPE 8.1 : repli calcule par resolveTranslatedValue(),
+                    // point UNIQUE partage par les 4 sites (voir sa doc).
+                    $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key] ?? null, $iso, $defaultIso);
                 }
                 $keyvalue["lang_id"] = $langId;
                 $keyvalue[$table . "_id"] = $id;
@@ -885,6 +883,32 @@ class DBAL extends Database
      * plutot que de laisser filer un INSERT/UPDATE voue a l'echec SQL.
      * Chemin partage par createDbal()/mappingProd() et _createDbal().
      */
+    /**
+     * ETAPE 8.1 : repli ETAPE F.2 (v7.1) - la valeur fournie par l'appelant
+     * pour CETTE langue, sinon celle fournie pour la langue par defaut,
+     * sinon une chaine vide - desormais en UN SEUL point partage par les
+     * quatre endroits qui en avaient chacun leur propre copie (createDbal(),
+     * _createDbal(), updateDbal(), QueryBuilder::set()). Avant ce correctif,
+     * seuls les deux premiers (chemin INSERT) avaient reçu le repli ETAPE
+     * F.2 ; les deux derniers (chemin UPDATE) faisaient encore un acces de
+     * tableau "nu" ($objarray[$key][$iso]) - une langue non fournie par
+     * l'appelant y produisait un avertissement PHP "undefined array key"
+     * (INSERT) ou ecrivait silencieusement NULL (UPDATE) au lieu du repli
+     * attendu. Centraliser ferme cette divergence et empeche qu'elle se
+     * reproduise sur un futur cinquieme site d'ecriture.
+     *
+     * @param mixed $perLangValue $objarray[$key] tel que fourni par
+     *        l'appelant - normalement un tableau {iso_code => valeur}, mais
+     *        traite comme "aucune valeur par langue" pour toute autre forme.
+     */
+    protected static function resolveTranslatedValue($perLangValue, string $iso, ?string $defaultIso): string
+    {
+        $perLang = is_array($perLangValue) ? $perLangValue : [];
+        return $perLang[$iso]
+            ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
+            ?? '';
+    }
+
     private static function castEmptyFormStrings(array $keys, $metadata, string $class): array
     {
         $numeric = ['integer', 'smallint', 'bigint', 'float', 'decimal'];
@@ -1000,7 +1024,20 @@ class DBAL extends Database
                 $this->updateLangValue($keyvalue, $parameterQuery, $this->object->dvid_lang);
             } else {
                 //dv_dump($objarray);
+                // ETAPE 8.1 : avant ce correctif, l'acces etait "nu"
+                // ($objarray[$key][$lang->getIso_code()]) - une colonne
+                // fournie par l'appelant mais sans valeur pour CETTE langue
+                // ecrivait silencieusement NULL au lieu du repli ETAPE F.2
+                // (langue par defaut, puis chaine vide) deja applique au
+                // chemin INSERT (createDbal()/_createDbal() ci-dessus).
+                // resolveTranslatedValue() ferme cette divergence - le
+                // garde-fou isset() ci-dessous est conserve tel quel : une
+                // colonne entierement absente de $objarray reste omise de
+                // l'UPDATE (mise a jour partielle), seule sa valeur PAR
+                // LANGUE beneficie desormais du repli.
                 $langs = Dvups_lang::allrows();
+                $defaultLang = Dvups_lang::defaultLang();
+                $defaultIso = $defaultLang ? $defaultLang->getIso_code() : null;
                 foreach ($langs as $lang) {
                     $parameterQuery = [];
                     $keyvalue = [];
@@ -1008,7 +1045,7 @@ class DBAL extends Database
                         if (!isset($objarray[$key]))
                             continue;
                         $parameterQuery[] = ' `' . $key . '`= :' . $key;
-                        $keyvalue[$key] = $objarray[$key][$lang->getIso_code()];
+                        $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key], $lang->getIso_code(), $defaultIso);
                     }
                     $this->updateLangValue($keyvalue, $parameterQuery, $lang->getId());
                 }

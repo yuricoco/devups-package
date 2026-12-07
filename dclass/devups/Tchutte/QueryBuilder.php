@@ -503,7 +503,14 @@ class QueryBuilder extends \DBAL
                             $this->updateLangValue($keyvalue, $parameterQuery, $this->object->dvid_lang);
                     } else {
                         // dv_dump($this->object->dvtranslated_columns, $arrayvalues);
+                        // ETAPE 8.1 : meme repli que DBAL::updateDbal() (voir
+                        // son commentaire detaille) - resolveTranslatedValue()
+                        // remplace l'acces "nu" $objarray[$key][$iso], qui
+                        // ecrivait silencieusement NULL pour une langue non
+                        // fournie par l'appelant au lieu du repli ETAPE F.2.
                         $langs = Dvups_lang::allrows();
+                        $defaultLang = Dvups_lang::defaultLang();
+                        $defaultIso = $defaultLang ? $defaultLang->getIso_code() : null;
 
                         foreach ($langs as $lang) {
                             $parameterQuery = [];
@@ -513,7 +520,7 @@ class QueryBuilder extends \DBAL
                                 if (!isset($objarray[$key]))
                                     continue;
                                 $parameterQuery[] = ' `' . $key . '`= :' . $key;
-                                $keyvalue[$key] = $objarray[$key][$lang->getIso_code()];
+                                $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key], $lang->getIso_code(), $defaultIso);
 
                                 unset($arrayvalues[$key]);
                             }
