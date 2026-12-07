@@ -1264,6 +1264,7 @@ class DBAL extends Database
                 $flowBD->dvtranslated_columns = $this->object->dvtranslated_columns;
             }
 
+            $flowBD->dvserialised = $flowBD->serialise();
             $flowBD->dvfetched = true;
             $flowBD->dvold = clone $flowBD;
             return $flowBD;

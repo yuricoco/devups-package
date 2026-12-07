@@ -161,6 +161,21 @@ final class MigrationRunnerTest extends TestCase
         $this->assertSame([$file], $result['ran']);
     }
 
+    public function testForceAlsoFillsDryRunPreviewBeforeExecuting(): void
+    {
+        $file = $this->writeMigration('create.sql', "CREATE TABLE `{$this->probeTable}` (id INT PRIMARY KEY);");
+
+        $result = MigrationRunner::run(['dir' => $this->dir, 'force' => true]);
+
+        $this->assertSame([$file], $result['ran'], '--force doit executer pour de vrai, pas seulement previsualiser');
+        $this->assertCount(1, $result['dry_run'], '--force doit aussi remplir l\'apercu, en UNE commande (pas de double appel manuel)');
+        $this->assertSame($file, $result['dry_run'][0]['migration']);
+        $this->assertStringContainsString('CREATE TABLE', $result['dry_run'][0]['sql']);
+
+        $exists = \Model::pdo()->query("SHOW TABLES LIKE '{$this->probeTable}'")->fetchColumn();
+        $this->assertNotFalse($exists, '--force doit avoir reellement execute la migration, pas juste l\'apercu');
+    }
+
     public function testMarkAllAsBaselineRecordsWithoutExecuting(): void
     {
         $file = $this->writeMigration('create.sql', "CREATE TABLE `{$this->probeTable}` (id INT PRIMARY KEY);");
@@ -223,5 +238,38 @@ final class MigrationRunnerTest extends TestCase
         $this->assertSame([$file], $result['ran']);
         $exists = \Model::pdo()->query("SHOW TABLES LIKE '{$this->probeTable}'")->fetchColumn();
         $this->assertNotFalse($exists);
+    }
+
+    public function testWriteMigrationFromSqlDumpWritesAFileFromDoctrineDumpLines(): void
+    {
+        $file = MigrationRunner::writeMigrationFromSqlDump([
+            'ALTER TABLE configuration ADD test_probe VARCHAR(50) DEFAULT NULL;',
+            'ALTER TABLE todo ADD description VARCHAR(255) NOT NULL',
+        ], $this->dir);
+
+        $this->assertNotNull($file);
+        $this->assertStringEndsWith('_auto_schema_update.sql', $file);
+
+        $content = file_get_contents($this->dir . $file);
+        $this->assertStringContainsString('ALTER TABLE configuration ADD test_probe VARCHAR(50) DEFAULT NULL;', $content);
+        $this->assertStringContainsString('ALTER TABLE todo ADD description VARCHAR(255) NOT NULL;', $content, 'un ";" manquant en fin de ligne doit etre rajoute');
+    }
+
+    public function testWriteMigrationFromSqlDumpReturnsNullWhenNothingToUpdate(): void
+    {
+        $file = MigrationRunner::writeMigrationFromSqlDump([
+            '',
+            '[OK] Nothing to update - your database is already in sync with the current entity metadata.',
+        ], $this->dir);
+
+        $this->assertNull($file);
+        $this->assertSame([], glob($this->dir . '*'), 'aucun fichier ne doit etre cree quand il n\'y a rien a faire');
+    }
+
+    public function testWriteMigrationFromSqlDumpReturnsNullForEmptyLines(): void
+    {
+        $file = MigrationRunner::writeMigrationFromSqlDump(['', '  ', ''], $this->dir);
+
+        $this->assertNull($file);
     }
 }

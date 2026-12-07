@@ -35,4 +35,27 @@ final class CliMigrateFlagTest extends TestCase
         $this->assertStringNotContainsString('projectCore', $output);
         $this->assertStringNotContainsString('ERROR', $output);
     }
+
+    /**
+     * ETAPE 7.x : `schema:update --force` enchaine diff Doctrine -> fichier
+     * de migration -> migrate --force en une commande (remplace
+     * l'ancienne execution directe hors migration, debt TODO.md "D8").
+     * Smoke test uniquement : le depot n'a ici aucun diff en attente
+     * (schema deja aligne), donc aucun fichier de migration ne doit etre
+     * cree - le cas "il y a vraiment un diff" est couvert, sans invoquer
+     * Doctrine, par MigrationRunnerTest::testWriteMigrationFromSqlDump*().
+     */
+    public function testSchemaUpdateForceReportsNothingToDoWithoutCreatingAFile(): void
+    {
+        $before = glob(ROOT . 'database/migration/*_auto_schema_update.sql') ?: [];
+
+        $output = (string)shell_exec(
+            'cd ' . escapeshellarg(ROOT) . ' && ' . escapeshellarg(PHP_BINARY) . ' devups schema:update --force 2>&1'
+        );
+
+        $after = glob(ROOT . 'database/migration/*_auto_schema_update.sql') ?: [];
+
+        $this->assertStringNotContainsString('ERROR', $output);
+        $this->assertSame($before, $after, 'schema deja aligne : aucun fichier de migration ne doit etre genere');
+    }
 }

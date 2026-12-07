@@ -14,7 +14,7 @@ trait ModelTrait
     public $dvpersistence = [];
     public $dvserialised = [];
     protected $with = [];
-    private static $dvkeys = ["dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns",];
+    private static $dvkeys = ["dv_collection", "with", "dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns",];
 
     public $dv_collection = [];
 
@@ -42,6 +42,15 @@ trait ModelTrait
         return $data + $this->dvserialised;
     }
 
+    public function serialise(){
+        $data =[];
+        foreach ($this as $key => $value) {
+            if(!in_array($key, self::$dvkeys))
+                $data[$key] = $value;
+        }
+        return $data;
+    }
+    
     public function __get($attribut)
     {
         if (!property_exists($this, $attribut)) {

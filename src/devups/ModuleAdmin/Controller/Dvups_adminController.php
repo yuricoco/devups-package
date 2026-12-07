@@ -149,7 +149,16 @@ class Dvups_adminController extends Controller
         $_SESSION[CSRFTOKEN] = serialize($admin);
         //$_SESSION[LANG] = $_POST['lang'];
         //dv_dump($login, $password, $admin);
-        redirect(__env . "admin/dashboard");
+        // ETAPE 7.x : ramene vers la page que l'utilisateur voulait voir
+        // avant d'etre redirige vers le login (voir Router::manage() et
+        // login.php, qui transmettent ce parametre jusqu'ici) au lieu du
+        // tableau de bord fixe. \Request::get() (Request::$uri_get_param,
+        // rempli par Request::collectUrlParam() depuis REQUEST_URI), pas
+        // $_GET brut qui reste vide sur ces routes admin/* servies via le
+        // repli PATH_INFO de index.php (meme raison que tout le reste du
+        // routeur, qui ne lit jamais $_GET directement non plus).
+        $redirect = dv_valid_local_redirect(\Request::get('redirect') ?: null);
+        redirect($redirect ?? (__env . "admin/dashboard"));
 
 //        return array('success' => true,
 //            'url' => 'index.php',

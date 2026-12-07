@@ -747,11 +747,13 @@ Une migration qui contient `DROP`, `TRUNCATE` ou `DELETE` est marquée **destruc
 1. Modifier l'entité (attribut).
 2. `php devups schema:update --dump-sql` : Doctrine propose le SQL qui aligne la base sur l'entité.
 3. Copier ce SQL dans un nouveau fichier daté de `database/migration/`, le relire, l'ajuster (reprise de données, ordre des `DROP` quand des clés étrangères lient les tables entre elles).
-4. `php devups migrate --dry-run`, puis `php devups migrate`.
+4. `php devups migrate --dry-run`, puis `php devups migrate` — ou, en une seule commande, `php devups migrate --force` : affiche le même aperçu que `--dry-run` juste avant de jouer la migration pour de vrai (évite le double appel quand on veut aller vite ; l'étape par étape reste possible en appelant `--dry-run` seul).
 5. `schema:update --dump-sql` ne doit plus rien proposer.
 6. Committer l'entité et la migration ensemble.
 
-Le moteur est `dclass/devups/Migration/MigrationRunner.php`, couvert par `tests/Integration/MigrationRunnerTest.php` : ordre, idempotence, dry-run, refus d'une migration destructive, `--force`, `--step`, format PHP, base de départ.
+**Encore plus rapide, en une seule commande** : `php devups schema:update --force` enchaîne les étapes 2 à 4 — récupère le diff Doctrine, l'écrit dans un vrai fichier de `database/migration/`, puis le joue immédiatement (même mécanisme que `migrate --force`). Compromis assumé : aucune relecture humaine du SQL avant exécution — à réserver aux changements simples ; pour une migration qui demande une reprise de données ou un ordre de `DROP` précis entre tables liées par clé étrangère, repasser par le flux manuel ci-dessus.
+
+Le moteur est `dclass/devups/Migration/MigrationRunner.php`, couvert par `tests/Integration/MigrationRunnerTest.php` : ordre, idempotence, dry-run, refus d'une migration destructive, `--force` (execution + apercu automatique), `--step`, format PHP, base de départ, génération d'un fichier de migration depuis un diff Doctrine (`writeMigrationFromSqlDump`).
 
 # Chapitre 7 — La traduction des données (`dvtranslate`)
 

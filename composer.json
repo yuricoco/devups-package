@@ -17,7 +17,7 @@
         "doctrine/collections": "^2.2",
         "doctrine/instantiator": "2.0.0",
         "ifsnop/mysqldump-php": "^2.9",
-        "phpmailer/phpmailer": "^6.6",
+        "phpmailer/phpmailer": "^7.0",
         "mpdf/mpdf": "^8.0",
         "guzzlehttp/guzzle": "^7.5",
         "firebase/php-jwt": "^6.9",

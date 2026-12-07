@@ -21,4 +21,6 @@ require 'devupscms/ModuleData/devupscms.moduledata.php';
 require 'devupscms/ModuleReporting/devupscms.modulereporting.php';
 require 'devupscms/ModuleLocation/devupscms.modulelocation.php';
 
-require 'devupsfront/ModuleUser/devupsfront.moduleuser.php'; 
+require 'devupsfront/ModuleUser/devupsfront.moduleuser.php';
+
+require 'devupstest/ModuleTest/devupstest.moduletest.php'; 

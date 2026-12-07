@@ -430,7 +430,7 @@ base courante, et les enregistre (nom, lot, date) dans la table
 php devups migrate              # joue les migrations en attente
 php devups migrate --dry-run    # affiche le SQL sans l'executer
 php devups migrate --step       # un lot distinct par migration (au lieu d'un seul lot pour tout le batch)
-php devups migrate --force      # saute la confirmation d'une migration destructive
+php devups migrate --force      # affiche l'apercu (comme --dry-run) PUIS joue la migration, en une seule commande
 php devups migrate:status       # liste les migrations jouees et en attente
 ```
 
@@ -439,6 +439,64 @@ Une migration contenant `DROP`, `TRUNCATE` ou `DELETE` est marquée
 à l'invite, ou relancer avec `--force`) avant d'être jouée. En
 production (`APP_PROD=true`), seul `--force` passe - jamais la
 confirmation interactive.
+
+`--force` enchaîne automatiquement l'aperçu et l'exécution réelle (évite
+le double appel manuel `migrate --dry-run` puis `migrate` quand on veut
+aller vite) ; l'étape par étape reste possible en appelant `--dry-run`
+seul d'abord.
+
+### Aller encore plus vite : `schema:update --force`
+
+Enchaîne en une seule commande tout le flux "modifier l'entité -> écrire
+la migration -> la jouer" :
+
+```
+php devups schema:update --force
+```
+
+1. Récupère le diff Doctrine (équivalent de `schema:update --dump-sql`).
+2. S'il n'y a rien à faire, l'affiche et s'arrête (`Rien a faire, le
+   schema est deja aligne avec les entites.`).
+3. Sinon, écrit ce diff dans un **vrai** fichier daté de
+   `database/migration/` (`AAAA_MM_JJ_HHMMSS_auto_schema_update.sql`) -
+   il reste sur disque, relisable après coup comme n'importe quelle
+   migration.
+4. Joue ce fichier immédiatement via le même mécanisme que
+   `migrate --force` (aperçu, tracking dans `dvups_migration`,
+   idempotence).
+
+**Compromis assumé** : aucune relecture humaine du SQL avant exécution -
+pas de pause pour ajuster une reprise de données ou l'ordre des `DROP`
+entre tables liées par clé étrangère. Pour un changement qui en a
+besoin, repasser par le flux manuel (`--dump-sql` -> fichier -> relecture
+-> `migrate`/`migrate --force`) plutôt que `schema:update --force`.
+Remplace l'ancien `schema:update --force` (qui exécutait le SQL
+directement, sans fichier ni tracking - debt documentée dans `TODO.md`,
+"D8" : pouvait répondre "succès" sans réellement appliquer un
+renommage d'index Doctrine).
+
+### Appliquer une migration en production
+
+Le principe ne change pas : même commande qu'en local, exécutée avec les
+variables d'environnement de production. Dans l'ordre :
+
+1. Déployer le code (le nouveau fichier de `database/migration/` compris)
+   sur le serveur de production - `migrate` ne joue que ce qui est
+   présent sur le disque, donc le fichier doit déjà y être avant l'étape
+   suivante.
+2. Se connecter au serveur (SSH) avec l'environnement de production actif
+   (`APP_PROD=true`, `.env`/`config/constante.php` pointant la base de
+   production).
+3. `php devups migrate --dry-run` pour relire l'aperçu sur les
+   **vraies** données de production avant d'exécuter quoi que ce soit
+   (recommandé même si l'étape a déjà été relue en local - le contenu
+   réel de la base de prod peut différer).
+4. `php devups migrate --force` (ou `migrate` tout court si la migration
+   n'est pas destructive) pour l'exécuter. En production, la
+   confirmation interactive `oui` n'est jamais acceptée : une migration
+   destructive sans `--force` est automatiquement refusée
+   (`refused_destructive`), jamais jouée à l'aveugle.
+5. `php devups migrate:status` pour confirmer qu'elle est bien enregistrée.
 
 Format des fichiers : SQL brut (comme avant), ou PHP si plus pratique -
 le fichier doit `return` un objet avec une méthode `up(PDO $pdo)` :

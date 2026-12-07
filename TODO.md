@@ -5065,6 +5065,72 @@ VPS de production) vit entierement dans le depot separe `devups-docs`
 (`.github/workflows/deploy.yml`) - hors scope de ce depot et de ce
 fichier, volontairement non detaille ici.
 
+## Migrations - `--force` enchaine l'apercu et l'execution (ETAPE Q, suite)
+
+`php devups migrate --force` sautait la confirmation d'une migration
+destructive mais n'affichait aucun apercu - un developpeur presse
+devait quand meme appeler `migrate --dry-run` puis `migrate` a la
+main (double commande, documente en README.md/tuto_doc tome 2 section
+6.5). Corrige : `MigrationRunner::run()` remplit desormais aussi
+`result['dry_run']` (l'apercu) quand `force` est actif, juste avant de
+jouer chaque migration pour de vrai - une seule commande
+(`migrate --force`) produit le meme enchainement que les deux appels
+manuels. Le mode etape par etape (`--dry-run` seul, puis `migrate`
+seul, sans `--force`) reste inchange et disponible pour qui veut
+verifier avant chaque decision. Test
+`MigrationRunnerTest::testForceAlsoFillsDryRunPreviewBeforeExecuting()`.
+README.md et `tuto_doc/source/tome2.md` section 6.5 mis a jour en
+consequence.
+
+## Migrations - `schema:update --force` reecrit (D8, suite)
+
+Demande explicite (dev, apres le `migrate --force` ci-dessus) : meme le
+flux en 2 commandes (`schema:update --dump-sql` -> copier/relire/
+ajuster -> `migrate --force`) reste trop lent quand on veut juste
+avancer. Nouveau `schema:update --force` (remplace entierement l'ancien
+code de ce case, qui executait le SQL du diff Doctrine DIRECTEMENT sur
+la connexion - `new Database()`, sans fichier ni tracking
+`dvups_migration` - c'etait precisement la debt D8 ci-dessus) :
+
+1. Recupere le diff (`orm:schema:update --dump-sql`), identique a
+   l'etape 2 du flux manuel.
+2. `MigrationRunner::writeMigrationFromSqlDump()` (nouvelle methode,
+   testee unitairement - `MigrationRunnerTest::testWriteMigrationFromSqlDump*()`)
+   parse les lignes du diff et ecrit un VRAI fichier de migration
+   (`AAAA_MM_JJ_HHMMSS_auto_schema_update.sql`), ou retourne `null` si
+   rien a faire ("Nothing to update").
+3. Le fichier est joue immediatement via `MigrationRunner::run(['force'
+   => true])` - exactement le meme mecanisme que `migrate --force` deja
+   documente (apercu automatique, tracking, idempotence).
+
+**Compromis explicitement assume par le demandeur** : aucune pause pour
+relecture humaine du SQL avant execution (contrairement au flux manuel,
+qui existe precisement pour ajuster une reprise de donnees ou l'ordre
+des `DROP` entre tables liees par FK) - le fichier genere reste sur
+disque pour une relecture APRES coup si besoin, mais rien ne bloque
+l'execution avant. A reserver aux changements simples (ADD COLUMN,
+CREATE TABLE...) ; pour le reste, le flux manuel (section 6.5) reste la
+bonne methode.
+
+**Laisse volontairement de cote** (comportement de l'ancien code,
+non repris) :
+- Le "sanitize" automatique des cles etrangeres orphelines avant un
+  `ADD CONSTRAINT` (mettait `NULL` les valeurs sans correspondance pour
+  eviter une erreur FK) - supprime la ligne sans avertissement, un
+  comportement mutateur automatique discutable en soi ; une contrainte
+  qui echoue desormais remonte clairement en `[ECHEC]` (comportement
+  standard de `MigrationRunner::run()`), a traiter au cas par cas.
+- La regeneration du code d'entite (`BackendGenerator::coreGenerator()`)
+  apres chaque `ALTER`/`CREATE TABLE` - hors perimetre d'une commande de
+  migration ; a invoquer separement si besoin (generateur de module).
+
+Tests : `MigrationRunnerTest::testWriteMigrationFromSqlDumpWritesAFileFromDoctrineDumpLines/ReturnsNullWhenNothingToUpdate/ReturnsNullForEmptyLines()`
+(logique de parsing, sans invoquer Doctrine) et
+`CliMigrateFlagTest::testSchemaUpdateForceReportsNothingToDoWithoutCreatingAFile()`
+(smoke test CLI reel, cas "rien a faire" uniquement - le repo n'a pas de
+diff en attente). README.md et `tuto_doc/source/tome2.md` section 6.5
+mis a jour en consequence.
+
 ## Ecran degrade - reponse JSON en contexte API (`Request::renderNotMonitored()`)
 
 Decouvert en testant un module genere (`test/app`, hors depot) avec un
@@ -5139,513 +5205,3 @@ Envisager a terme de committer un `composer.lock` pour eviter que ce
 type de derive (deja rencontre une fois, voir commit `5066e31`) ne se
 reproduise silencieusement a chaque run.
 
-## Response - centralisation des reponses controleur (`\Response`)
-
-Demande dev : arreter de construire a la main, dans chaque action de
-controleur CRUD (admin + API front), le meme tableau
-`['success' => ..., 'error' => ..., 'detail' => ..., 'redirect' => ...]`
-- fastidieux et source d'incoherences (ex. `dvups_adminFrontController::
-updateAction()` passait une simple chaine comme "error", alors que le
-JS admin (`dform.js:binderror()`) iterait cette valeur avec
-`Object.keys()/Object.values()` en s'attendant a une map
-champ => message ; sur une chaine JS produit un decoupage
-caractere par caractere, un affichage illisible silencieux - bug
-latent corrige au passage).
-
-`\Response` (deja presente, `dclass/devups/Http/Response.php`, mais
-embryonnaire : un hack `varName()` par `debug_backtrace()` pour deviner
-le nom de variable appelant - jamais utilise en pratique -, et un
-second mode objet (`::success()->message()->json()`) completement mort
-dans le depot) est reprise comme point de centralisation unique,
-toujours sous forme de tableau statique `\Response::$data` retourne par
-l'action (jamais d'echo/die direct - `json_response()` reste pour
-`Api::run()`, classe legacy jamais instanciee ailleurs qu'en elle-meme).
-
-Nouvelle API, alignee sur ce que `dform.js` consomme deja :
-- `set($key, $value)` : cle libre (inchange, deja utilise par
-  `Controller::renderListView()` et plusieurs controleurs).
-- `message($detail)` : message generique (toast), sans faire echouer
-  la reponse.
-- `error($field, $message)` : marque `success = false` ET construit
-  `error[$field] = $message` - toujours une map, jamais une chaine
-  (corrige le bug ci-dessus).
-- `fail($detail = null)` : echec generique sans champ precis (`detail`
-  seul, jamais fusionne dans `error`) - c'est cette forme que
-  `Request::renderNotMonitored()` (voir section precedente) produit
-  deja en contexte API.
-- `redirect($url)` / `reload()` : flags consommes par
-  `dform.callbackcreate/callbackupdate` (redirection ou rechargement
-  apres succes).
-- `reset()` : remet `$data` a `['success' => true]` - necessaire entre
-  deux tests PHPUnit (le tableau statique survit sinon d'un test a
-  l'autre dans le meme process).
-
-Supprime (zero appelant trouve dans tout le depot, grep verifie) :
-`varName()`, et le mode objet `success()/message()/json()` (instance).
-
-Migration des appels existants : seul `Dvups_adminFrontController::
-updateAction()` utilisait `fail()` avec un message (le bug decrit
-plus haut) - bascule vers `error("oldpwd", ...)`. Les 6 autres sites
-(`Controller::renderListView()`, `ConfigurationController::
-buildAction()`, `StatusController::sortlistAction()`,
-`Tree_itemController::order()/addcontentAction()`) utilisaient deja
-`set()`/`\Response::$data` sans message d'erreur - inchanges, toujours
-compatibles.
-
-Test `tests/Unit/ResponseTest.php` (9 tests, API complete : `set`,
-`message`, `error` avec plusieurs champs, `fail` avec/sans detail,
-`redirect`, `reload`, `reset`). PHPStan niveau 6 regenere (baseline
-nette en baisse : les 2 entrees `varName()` et les entrees du mode
-objet mort disparaissent).
-
-**Hors scope de cette etape, a traiter ensuite (demande dev)** :
-generaliser cote JS (`dclass/devupsjs/dform.js`) un gestionnaire de
-reponse unique qui absorbe `callbackcreate`/`callbackupdate`/
-`binderror` (aujourd'hui dupliques dans chaque `xxxForm.js`), avec une
-distinction rendu inline (formulaire, admin) vs toast/alerte (front) ;
-puis, une fois le pattern stabilise sur un controleur pilote, propager
-au template du generateur CRUD (`BackendGenerator.php`) pour que le
-code genere utilise `\Response` nativement au lieu de tableaux ecrits
-a la main.
-
-**Bug sans rapport decouvert en cours de route, non corrige (hors
-scope `Response.php`)** : `Datatable.php` (export Excel) ecrit
-`\Response::$header = 'application/vnd.ms-excel';` - or `Response`
-n'a jamais declare de propriete statique `$header`. En PHP 7+, ecrire
-sur une propriete statique non declaree via `::` est une erreur fatale
-("Access to undeclared static property"), pas un no-op silencieux :
-si ce chemin d'export est atteint, la requete plante. A verifier/
-corriger separement (hors de cette etape Response).
-## Helper JS generique pour les reponses controleur (`dform.handleResponse`)
-
-Suite directe de la section precedente ("Response - centralisation des
-reponses controleur") : chaque callback de soumission de formulaire
-(`dform.callbackcreate`/`callbackupdate`) reimplementait a la main la
-meme logique `success`/`redirect`/`reload`/toast/`binderror`, avec un
-message de succes fige en dur cote JS (ignorant tout ce que le
-controleur PHP aurait pu vouloir dire via `Response::message()`).
-
-Ajout de `dform.handleResponse(response, options)`
-(`dclass/devupsjs/dform.js`) qui centralise ce traitement :
-- `success` + `redirect`/`reload` : navigue/recharge (inchange).
-- `success` : toast avec `response.detail` si le controleur l'a
-  rempli (`Response::message()`), sinon `options.successMessage` en
-  secours ; puis `options.onSuccess(response)` pour le comportement
-  specifique (mettre a jour une datatable, etc.).
-- echec + `response.error` + `options.inline` : rendu inline dans le
-  formulaire (reutilise `binderror()`, comportement admin existant
-  inchange).
-- echec + `response.error` sans `options.inline` : pas de formulaire
-  visible (ex. upload, action hors modal) -> toast recapitulant la map
-  champ=>message.
-- echec sans `response.error` : toast avec `response.detail`, ou un
-  message generique de secours.
-
-`callbackcreate`/`callbackupdate` recables dessus - **comportement
-strictement identique** pour tout controleur existant (aucun n'appelle
-encore `Response::message()`, donc `response.detail` est toujours vide
-et le texte de secours gagne, inchange).
-
-Verifie en conditions reelles dans le sandbox (`test/app`, module
-Slide genere, deja utilise pour les sections precedentes) :
-creation reussie (toast + ligne ajoutee + fermeture modale,
-identique a avant), erreur de validation en ligne (`#form-error`/
-alerte dans la modale), puis les 4 autres branches (message serveur
-prioritaire sur le texte par defaut, callback onSuccess invoque dans
-tous les cas de succes, toast non-inline sur erreur de champ, message
-generique de secours) verifiees via `model.notify` instrumente dans
-la page reelle (pas de harnais simule).
-
-**Note de session** : la navigation directe vers `/admin/{entite}`
-(essayee par habitude sur Slide/Project/Status) echoue uniformement
-avec "You may create method XxxView in entity." - ce n'est pas une
-regression, c'est simplement la mauvaise URL ; la vraie route liste
-passe par le menu admin (`/admin/{composant}/{Module}/{entite}/list`).
-
-**Hors scope de cette etape, a traiter ensuite** : migrer
-`reportingmodelForm.js::loadFromFile()` (actuellement un `alert()`
-brut sur echec) et `tree_item_imageForm.js` (upload d'image, erreur
-non geree - `// todo handle error message of upload image` deja present
-dans le code) vers `dform.handleResponse()`, une fois le pattern
-confirme sur un second module ; puis, a terme, faire produire par le
-generateur de CRUD (`BackendGenerator.php`) du code appelant
-`\Response` cote PHP pour que `response.detail`/`response.error`
-soient systematiquement remplis plutot que vides par defaut.
-## Datatable::exportCsv() - ecriture sur une propriete statique Response::$header inexistante
-
-Decouvert en passant en travaillant sur `\Response` (sections
-precedentes) : `Datatable::exportCsv()` ecrivait
-`\Response::$header = 'application/vnd.ms-excel';` (plus deux lignes
-commentees identiques, cruft) - or `Response` n'a jamais declare de
-propriete statique `$header`, et rien dans tout le depot ne la lit
-(grep verifie). En PHP 7+, ecrire sur une propriete STATIQUE non
-declaree via `::` est une erreur fatale non rattrapable
-("Access to undeclared static property"), pas un no-op silencieux -
-confirme isolement (`Foo::$bar = 1;` hors contexte projet).
-
-PHPStan la connaissait deja (`staticProperty.notFound`,
-deja baselinee - donc silencieusement acceptee, jamais corrigee).
-Supprime les 3 lignes (aucun effet utile : les vrais en-tetes HTTP
-sont deja poses juste au-dessus via `header()`). Baseline regeneree
-(6014 -> 6013).
-
-**Non teste de bout en bout en conditions reelles** (contrairement aux
-sections precedentes) - deux raisons, toutes deux hors scope de cette
-correction :
-1. Le bouton "Exporter" de l'UI admin appelle `ddatatable.exportcsv(...)`
-   (`dclass/devupsjs/ddatatable.js:422`) - une fonction JS JAMAIS
-   definie nulle part dans le depot (grep verifie, meme pour
-   `importcsv`). Le clic ne fait donc rien d'observable aujourd'hui
-   (erreur JS silencieuse en console).
-2. En appelant directement l'URL reelle utilisee par le tableau
-   (`admin/api/slide/datatable?...&dexport=1`, verifiee via le reseau
-   du navigateur), l'execution plante AVANT d'atteindre la ligne
-   corrigee, avec une erreur distincte et sans rapport :
-   `Call to a member function prepare() on null` sur la requete
-   `SELECT COUNT(*) FR...` - `exportCsv()` instancie son propre
-   `new Lazyloading()` (ligne 783) plutot que de reutiliser
-   `$this->lazyloading(...)` comme le fait `getTableRest()` (ligne 823)
-   pour le rendu normal du tableau - la connexion ne semble pas
-   initialisee de la meme facon dans ce chemin separe.
-
-**Consequence** : `exportCsv()` est, en l'etat, du code mort cote
-PHP (jamais atteint par l'UI telle qu'elle existe) ET cote JS (bouton
-sans fonction associee) - la correction `Response::$header`
-elimine un vrai plantage potentiel si ce chemin redevient un jour
-atteignable, mais ne rend pas l'export fonctionnel a lui seul. Deux
-chantiers distincts, non traites ici, a confirmer avec le dev avant
-de s'y engager :
-- implementer `ddatatable.exportcsv()`/`importcsv()` cote JS ;
-- corriger l'initialisation de connexion dans
-  `Datatable::exportCsv()` (`new Lazyloading()` vs `$this->lazyloading()`).
-## Response - second module migre a titre de pilote (`ConfigurationController`)
-
-Suite directe des deux sections precedentes : `ConfigurationController`
-(`src/devups/ModuleConfig/Controller/`) choisi comme second module
-pilote (apres le fix ponctuel sur `Dvups_adminFrontController`), un
-vrai module livre avec le framework (contrairement a `SlideController`,
-qui vit uniquement dans le sandbox `test/app`) - donc teste a la fois
-en conditions reelles (sandbox) et couvert par le meme chemin de code
-que n'importe quel autre module du depot.
-
-`createAction()`/`updateAction()`/`deleteAction()`/`deletegroupAction()`
-reecrits pour passer par `\Response::error()`/`\Response::message()`
-au lieu de construire le tableau a la main - et, nouveaute cle :
-`Response::message(t('Configuration ajoutée/mise à jour avec succès!'))`
-remplace le `'detail' => ''` fige d'avant, ce qui fait que le toast
-affiche desormais le texte choisi par le CONTROLEUR plutot que le
-texte generique fige cote JS (`dform.handleResponse()`, voir section
-precedente, l'utilise directement si present).
-
-Verifie en conditions reelles dans le sandbox (module Configuration,
-qui existe aussi dans test/app) :
-- creation : toast **"Configuration ajoutée avec succès!"** (le texte
-  vient bien du controleur, pas du texte de secours JS) + ligne
-  ajoutee.
-- mise a jour : reponse JSON confirmee avec
-  `"detail":"Configuration mise à jour avec succès!"`.
-- erreur de validation reelle (cle dupliquee, contrainte deja
-  existante dans l'entite) : rendu inline correct,
-  `"_key : Une constante avec la même clé existe déjà."` - premiere
-  fois que le chemin erreur de `Response::error()` est verifie avec
-  une VRAIE erreur de validation (les sections precedentes utilisaient
-  des erreurs synthetiques).
-
-Les cles `action`/`action_form` (presentes dans l'ancien code, jamais
-lues cote JS - grep verifie) ont ete abandonnees au passage.
-
-Pas de nouveau test PHPUnit ajoute pour cette migration : aucun test
-existant n'exerce les actions du controleur (seul
-`tests/Integration/ConfigurationTest.php` existe, et il couvre
-l'entite `Configuration`, pas le controleur) ; la verification
-navigateur ci-dessus couvre le golden path et le cas d'erreur reel -
-decision deliberee de ne pas construire un harnais HTTP complet pour
-ce pilote plutot que d'ajouter un test superficiel.
-
-PHPStan niveau 6 regenere (6013 -> 6015, +2 nouveaux appels a `t()`,
-convention deja etablie).
-## Response - generateur CRUD (`BackendGenerator.php`) aligne sur les deux pilotes
-
-Derniere etape de la centralisation des reponses controleur (suite des
-3 sections precedentes) : tout NOUVEAU module genere via
-`core:g:crud`/`controllerGenerator()` sort desormais directement avec
-le pattern valide sur les deux pilotes (`Dvups_adminFrontController`,
-`ConfigurationController`), au lieu de l'ancien tableau fige
-`'success' => false/true, 'error' => ..., 'detail' => ''` qui serait
-reste la norme pour tout module futur sinon.
-
-Modifie dans `defaultCtrlContent()` (template admin) et
-`frontCtrlContent()` (template API/front) :
-- `createAction`/`updateAction` (et le bloc relation `oneToOne`
-  genere separement - meme filet) : la boucle d'erreur de validation
-  passe par `\Response::error($field, $message)` par champ (au lieu
-  d'un seul tableau `'error' => $this->error`) ; le succes appelle
-  `\Response::message(t('Xxx created/updated successfully'))` - texte
-  generique generique (anglais, coherent avec le reste du template -
-  "Manage Xxx", "Detail Xxx", "Item deleted successfully" deja
-  presents) a adapter/traduire au cas par cas comme pour tout texte
-  genere.
-- `deleteAction`/`deletegroupAction` (admin) et
-  `create`/`detail`/`update`/`delete` (front) : memes remplacements
-  mecaniques `return array(...)` -> `\Response::set()/message()` +
-  `return \Response::$data;`.
-
-Teste a trois niveaux :
-1. `tests/Integration/GeneratorNamespaceEmissionTest.php` (meme
-   fichier que les tests namespace/alias existants, meme style) :
-   4 nouveaux tests - le controleur genere (admin ET front) contient
-   bien les appels `\Response::`, plus plus trace de
-   `'success' => false` ; le bloc relation oneToOne route aussi par
-   `\Response::set()` ; et un test de compilation reelle
-   (`php -l`) sur un controleur genere avec relation + attributs
-   image/datetime (les branches conditionnelles du generateur), pour
-   couvrir les cas plus rares que le cas nu.
-2. Verification manuelle (`php -r`) de la sortie generee pour
-   plusieurs combinaisons d'entites (vide, avec relation+attributs) -
-   `php -l` propre dans tous les cas.
-3. **Conditions reelles** : `BackendGenerator.php` synchronise dans le
-   sandbox, `php devups core:g:crud 'devupstest\ModuleSlide\slide'`
-   relance (meme module deja utilise dans les sections precedentes) -
-   `SlideController.php` regenere avec le nouveau pattern, creation
-   d'une nouvelle slide verifiee dans le navigateur : toast
-   **"Slide created successfully"** - confirme que le texte vient bien
-   du generateur (`Response::message()`), pas d'un texte fige cote JS.
-
-PHPStan niveau 6 propre (le contenu genere est du texte dans une
-chaine PHP, pas du code analyse directement - aucune nouvelle entree
-de baseline necessaire pour `BackendGenerator.php` lui-meme).
-
-**Cette etape cloture la centralisation `Response` telle que demandee
-initialement** (pilotes + generateur + helper JS) - ce qui reste
-ouvert, deja note dans les sections precedentes : migrer
-`reportingmodelForm.js`/`tree_item_imageForm.js` vers
-`dform.handleResponse()`, et les deux bugs separes sur l'export CSV
-(fonction JS manquante, connexion DB dans `exportCsv()`).
-
-## Response - API fluide terminale (refonte de la centralisation precedente)
-
-Les 4 sections precedentes ("Response.php d'abord", "Helper JS",
-"Migrer un 2e module", "Response - generateur CRUD") avaient livre une
-premiere centralisation sous forme d'API **statique** :
-`\Response::set($k,$v)`, `\Response::error($field,$msg)`,
-`\Response::$data` (propriete publique statique accumulee), et
-`return \Response::$data;` manuel a la fin de chaque action - le
-pipeline existant (`Genesis::json_encode()` derriere
-`Request::Controller()`) restait responsable de l'`echo`/`die` final.
-
-Retour utilisateur apres coup : cette API restait **"encore
-fastidieuse"** - elle centralisait la construction du tableau, mais
-pas le "et maintenant quoi" (code HTTP, `echo json_encode`, `die`),
-qui restait reparti entre le controleur et `Router.php`/`Genesis.php`.
-Demande explicite : une chaine **fluide et terminale** -
-`Response::success()->set(k,v)->append(compact(...))->response(200)` -
-ou `response()`/`render()` font directement tout ce qu'il y a a faire
-ensuite, avec possibilite de surcharger le code HTTP (404, 422, 500...).
-
-Question pratique posee et tranchee : faut-il rendre `Response`
-**strict** (interdire `return $data;` brut) ? **Non** - choix
-explicitement valide par l'utilisateur apres recommandation : `return
-$data;` reste une voie legacy valide (le pipeline
-`Genesis::json_encode()` existant continue de fonctionner pour tout
-code qui ne passe pas par `Response`). `Response` est le chemin
-**recommande** pour le code neuf/touche, pas une obligation
-retroactive sur le reste du framework - une migration generale aurait
-un risque disproportionne par rapport au benefice.
-
-### Nouvelle API (`dclass/devups/Http/Response.php`)
-
-Classe a constructeur prive + fabriques statiques, chainage par `$this`,
-deux methodes terminales qui remplacent *directement* ce que faisaient
-`Genesis::json_encode()`/`Genesis::renderView()+die` (memes en-tetes,
-meme `X-Exec-Time`, meme `JSON_INVALID_UTF8_IGNORE`) :
-
-- `Response::success()` / `Response::fail($detail = null)` - fabriques.
-- `->set($key, $value)`, `->append(array $data)` (union `+`, les cles
-  deja posees restent prioritaires - meme precedence que l'ancien
-  `\Response::$data + $data` de `renderListView()`), `->error($field,
-  $message)`, `->message($detail)`, `->redirect($url)`, `->reload()` -
-  batisseurs, retournent `$this`.
-- `->toArray()` - accesseur sans effet de bord, pour les tests.
-- `->response(int $code = 200): never` - emet le JSON (code HTTP,
-  `Content-Type`, `X-Exec-Time`) et `die`.
-- `->render(string $view, int $code = 200): never` - rend une vue
-  Blade (`Genesis::renderView()`) et `die`.
-
-### Consommateurs migres vers la nouvelle chaine (remplace l'API
-statique des 4 sections precedentes, pas d'ajout)
-
-- `Controller::renderListView()` - utilise `Response::success()` +
-  `->append()` + `->render($this->indexView)`.
-- `Dvups_adminFrontController` (2 sites), `ConfigurationController`
-  (pilote complet), `StatusController::sortlistAction()`,
-  `Tree_itemController::order()`/`addcontentAction()` - ces deux
-  derniers ne faisaient pas partie des pilotes initiaux mais
-  utilisaient deja `\Response::$data` (version statique) : la
-  suppression de la propriete statique au profit du design instance
-  les aurait casses silencieusement, donc migres par coherence/non-
-  regression, pas par extension de perimetre.
-- `BackendGenerator.php` - `defaultCtrlContent()` (template admin) ET
-  `frontCtrlContent()` (template front/API, qui etait reste sur
-  l'ancien pattern `\Response::set()+return \Response::$data;` lors de
-  la section precedente) regenerent desormais directement du
-  `\Response::success()/->fail()->...->response()`.
-
-### Effet de bord decouvert et corrige : `dclass/devups/Api.php`
-
-Classe deja morte (aucune reference ailleurs dans le code, stub
-Postman jamais appele) qui faisait `class Api extends \Response` pour
-appeler `parent::json_response()` - une methode qui n'existe dans
-aucune des deux versions de `Response` ecrites cette session (le
-design precedent avait deja une API differente). Le constructeur prive
-de la nouvelle `Response` rendait en plus cette heritage invalide
-(`new Api()` echouait - "constructor invoked with 0 parameters, 1
-required"). Decouple de `\Response` (`class Api` simple) et
-`parent::json_response(...)` remplace par `\Genesis::json_encode(...)`
-- comportement equivalent, sans ressusciter une methode morte.
-
-### Teste a trois niveaux
-
-1. `tests/Unit/ResponseTest.php` - entierement reecrit : batisseurs
-   (`set`/`append`/`error`/`message`/`redirect`/`reload`/chainage) via
-   `toArray()` (aucun effet de bord) ; `response()` (code par defaut
-   ET code surcharge) verifie **en sous-processus PHP reel**
-   (`exec('php script.php')`, meme convention que
-   `GeneratorNamespaceEmissionTest::testGeneratedControllerCompilesWithoutSyntaxErrors()`)
-   puisque `response()`/`render()` appellent `die()`, invisible depuis
-   le meme processus que PHPUnit.
-2. `tests/Integration/GeneratorNamespaceEmissionTest.php` - les 4
-   assertions de la section precedente (qui verifiaient l'ancienne
-   forme `\Response::error()`/`return \Response::$data;`) adaptees a
-   la forme fluide generee (`$response->error($field,$message)`,
-   `->message(t(...))->response();`, `\Response::set('Category',
-   $Category)` pour le bloc oneToOne - la casse du nom de relation
-   n'est PAS normalisee dans `controllerGenerator()`, contrairement a
-   `entityGenerator()`).
-3. **Conditions reelles** (sandbox, navigateur) : `ConfigurationController`
-   synchronise - creation, modification et suppression verifiees
-   (reponses JSON exactes : `{"success":true,"configuration":...,
-   "tablerow":...,"detail":"Configuration ajoutee avec succes!"}` pour
-   create/update, `{"success":true,"detail":"Element supprime avec
-   succes"}` pour delete) ; `SlideController` (`renderListView()` via
-   `Response::render()`) toujours fonctionnel sans régression.
-
-PHPStan niveau 6 propre apres la refonte - baseline regeneree
-**project-wide** (`composer phpstan -- --generate-baseline`, sans
-chemin explicite - voir l'incident de reduction accidentelle de la
-baseline deja documente plus haut) : 6014 -> 6011 (3 entrees obsoletes
-`Response::json_response()`/`Response::$data` + 1 liee a `Api.php`
-retirees, aucune perte ailleurs).
-
-## Generateur - FQCN directe pour les nouvelles classes (class_alias n'est plus reproduit a chaque generation)
-
-Retour utilisateur declencheur (apres avoir constate l'ecran "contenu non
-monitore" en commentant `class_alias(Slide::class, 'Slide');`) : *"cetait
-uniquement pour les anciennes implementation pas pour les nouvelles. le
-generateur devait migre vers les namespace et progressivement les autres
-classes aussi. (...) pour les anciennes class parce quelles existe deja
-pas le chose mais pour les nouvelles directement doivent etre
-namespace"*.
-
-**Constat** : `class_alias(FQCN::class, 'NomCourt')` (LOT 5.2/LOT 9) est
-le pont de compatibilite legitime pour les classes EXISTANTES avant
-namespacage - des centaines de sites, hors du generateur, les
-referencaient deja par nom court. Mais le generateur recopiait ce meme
-pont par reflexe pour TOUTE nouvelle generation, alors qu'une classe
-fraichement generee n'a par definition aucun site externe qui la
-reference encore par nom court - rien ne justifie de la faire dependre
-d'un alias global des sa naissance. L'existence meme de cette ligne
-dans une nouvelle classe est une bequille inutile, pas une securite.
-
-**Decide avec l'utilisateur** (perimetre confirme en 2 questions) :
-1. Entity + TOUS les satellites (Controller admin/front, Datatable,
-   Form) arretent d'emettre leur propre `class_alias()` pour une
-   generation neuve - pas seulement l'Entity.
-2. Une relation vers une AUTRE entite deja migree/namespacee est
-   referencee par sa FQCN reelle ; une relation vers une entite pas
-   encore migree garde le nom court bare (aucune erreur, coexistence
-   indefinie identique a celle deja en place pour `class_alias()`/
-   `EntityNaming`).
-
-### Mise en oeuvre (`dclass/generator/BackendGenerator.php`)
-
-Deux nouveaux helpers prives, utilises par tous les generateurs
-(`entityGenerator()`, `entityLangGenerator()`, `controllerGenerator()`
-via `defaultCtrlContent()`/`frontCtrlContent()`, `tableGenerator()`,
-`formGenerator()`) :
-
-- `selfFqcn($shortName, $kind, $component, $module)` - FQCN d'un
-  satellite de l'entite EN COURS DE GENERATION. $component/$module
-  sont deja connus avec certitude (parametres de l'appelant) : pas
-  besoin de config ni de `class_exists()`, juste la concatenation
-  `<component>\<Module>\<kind>\<NomCourt>`. Repli nom court bare si
-  $component/$module non fournis (comportement historique inchange,
-  voir `GeneratorRequiredRelationNullableFalseTest`).
-- `relatedEntityFqcn($shortName)` - FQCN d'une entite relationnee
-  DIFFERENTE, via `EntityNaming::namespaceNameFor()` (desormais
-  **publique** - seul changement dans `EntityNaming.php`, reutilise le
-  resolveur existant au lieu d'en dupliquer la logique). Repli nom
-  court bare si cette entite n'a pas encore d'entree
-  `namespace_name` dans `config/dvups_configurations.php` (pas encore
-  migree, ou generee dans le meme lot avant reconstruction de la
-  config).
-
-Chaque generateur :
-- n'ecrit plus `$aliasDecl` (class_alias) pour sa propre classe quand
-  $component/$module sont fournis.
-- remplace chaque reference bare a l'entite/au satellite du MEME lot
-  (`new \Widget()`, `\WidgetTable::init()`, `\WidgetForm::init()`,
-  `\Widget::find()`, type-hints `\Widget $widget`, annotations ORM
-  `targetEntity`) par la FQCN directe via `selfFqcn()`.
-- remplace chaque reference bare a une entite relationnee (relations
-  `manyToOne`/`oneToOne`/`manyToMany` dans `entityGenerator()`,
-  relation `oneToOne` dans les deux templates de controleur, options
-  de select/injection dans `formGenerator()`) par `relatedEntityFqcn()`
-  (et `EntityNaming::formFor()` reutilise directement pour le Form
-  satellite d'une relation, memes resolveur/convention que
-  `Controller::serve()`).
-- les references d'une classe satellite A SA PROPRE classe DANS LE
-  MEME FICHIER (ex. `new WidgetTable(...)` dans `WidgetTable::init()`)
-  restent bare, volontairement : PHP les resout deja correctement via
-  les regles de namespace normales, aucune FQCN necessaire.
-
-**Portee explicitement non touchee** : les classes EXISTANTES deja
-migrees manuellement (LOT 5.2/LOT 9, `class_alias()` toujours en
-place dans leurs fichiers) ne sont PAS retouchees - ce correctif ne
-change que ce que produit une PROCHAINE generation, exactement comme
-le correctif generateur-FQCN du LOT 9 (satellites) avant lui.
-
-### Teste a trois niveaux
-
-1. `tests/Integration/GeneratorNamespaceEmissionTest.php` - les 5 tests
-   qui verifiaient auparavant la presence de `class_alias()` adaptes
-   pour verifier son ABSENCE et la presence de la FQCN directe
-   (`new \devups\ModuleDemo\Entity\Widget()`,
-   `\devups\ModuleDemo\Datatable\WidgetTable::init(...)`, etc.) ; 1
-   nouveau test (`testControllerGeneratorReferencesAnAlreadyNamespacedRelationByFqcn`)
-   verifie qu'une relation vers `Dvups_lang` (entite pilote du LOT 5.2,
-   toujours presente dans `config/dvups_configurations.php`) est
-   resolue vers sa vraie FQCN (`\devups\ModuleLang\Entity\Dvups_lang`),
-   alors qu'une relation vers "Category" (aucune entree config) garde
-   le repli bare dans les tests existants - les deux comportements
-   coexistent et sont couverts.
-2. `GeneratorRequiredRelationNullableFalseTest`/
-   `GeneratorDependenciesNoDuplicateRequireTest` (non modifies)
-   toujours verts - aucune regression sur le chemin sans $component/
-   $module.
-3. **Conditions reelles** (sandbox) : `BackendGenerator.php`/
-   `EntityNaming.php` synchronises, `php devups core:g:crud
-   'devupstest\ModuleSlide\slide'` relance (meme module deja utilise
-   dans les sections precedentes) - `GeneratorFileGuard` renomme les
-   anciens fichiers (`*.2026-12-06_180741.old`, rien ecrase) plutot
-   que de les detruire. Fichiers regeneres verifies : aucun
-   `class_alias` dans Entity/Controller/Datatable/Form, toutes les
-   references internes en FQCN directe
-   (`\devupstest\ModuleSlide\Entity\Slide::find($id)`, etc.). Creation
-   d'une nouvelle slide verifiee dans le navigateur : toast "Slide
-   created successfully", ligne #7 ajoutee a la table - confirme que
-   le controleur regenere fonctionne de bout en bout SANS alias.
-
-PHPStan niveau 6 propre (aucune nouvelle entree de baseline - les 6
-erreurs `missingType.parameter` transitoires sur les nouveaux
-parametres `$component`/`$module` corrigees directement par des
-`@param string|null` plutot que baselinees).

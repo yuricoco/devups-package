@@ -475,7 +475,19 @@ class Router // extends Request
 
         if (!isset($_SESSION[ADMIN]) && (self::$path != 'connexion-action')) {
             //$token = sha1(\DClass\lib\Util::randomcode());
-            header("location: " . __env . 'admin/login.php');
+            // ETAPE 7.x : header() seul (sans die/exit) laissait l'execution
+            // continuer jusqu'a produire un corps de reponse (souvent un
+            // 403 "forbidden" du garde can() de Request::Module()) dont le
+            // code HTTP final n'etait plus 3xx - le navigateur ignorait
+            // alors silencieusement ce Location devenu perime. On transmet
+            // aussi l'URL visee (?redirect=...) pour que login.php puisse y
+            // ramener l'utilisateur apres connexion (voir
+            // dv_valid_local_redirect() et
+            // Dvups_adminController::connexionAction()).
+            $loginUrl = __env . 'admin/login.php';
+            if ($intended = dv_valid_local_redirect(self::$uri))
+                $loginUrl .= '?redirect=' . urlencode($intended);
+            redirect($loginUrl);
         }
 
         if (self::$path_info == '/' || !self::$path_info) {
