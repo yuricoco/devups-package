@@ -1458,8 +1458,6 @@ class QueryBuilder extends \DBAL
     public function first($id_lang = null, $nullable = false)
     {
 
-        $this->limit_iteration = true;
-
         if ($id_lang)
             $this->setLang($id_lang);
 

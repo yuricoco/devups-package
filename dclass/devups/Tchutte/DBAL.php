@@ -1155,7 +1155,20 @@ class DBAL extends Database
         if ($this->softdelete)
             $where .= ' and `' . $this->table . '`.deleted_at is null ';
 
-        return $this->__findOne($select . $join . $where, array($object->id), $collection, $recursif);
+        // ETAPE 8.4 (v8.1) : remplace l'ancien chemin __findOne()/djoin()/orm()
+        // (recursion retiree en ETAPE 8.2, les 3 methodes elles-memes retirees
+        // ici car __findOne() n'avait plus que cet unique appelant) par
+        // __findOneRow()/dbrow() - le meme chemin d'hydratation que
+        // getInstance()/Model::find(). hydrateData() (ModelTrait.php) positionne
+        // deja value->setId($flowBD[$key.'_id']) pour toute relation ManyToOne/
+        // OneToOne : orm() ne faisait rien de plus pour ce cas, en moins generique.
+        $flowBD = $this->__findOneRow($select . $join . $where, array($object->id));
+        if (!$flowBD)
+            $flowBD = $this->object;
+
+        $flowBD->dvfetched = true;
+
+        return $flowBD;
     }
 
     public function deleteDbal($object = null, $force = false)
@@ -1351,45 +1364,6 @@ class DBAL extends Database
     }
 
     /**
-     * return entire entity with all linked one
-     *
-     * @param type $sql
-     * @param type $values
-     * @param type $collection
-     * @param type $recursif
-     * @return type
-     */
-    protected function __findOne($sql, $values = [], $collection = false, $recursif = true)
-    {
-
-        //        $req = $this->link->prepare($sql);
-        //        $req->execute($values) or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $req->errorInfo(), $sql, $values));
-
-        //        $arrayReturn = $this->listeEntity;
-
-        if (empty($this->entity_link_list) and empty($this->objectCollection))
-            $flowBD = $this->executeDbal($sql, $values, self::$FETCHOBJECT);
-        //            $flowBD = $req->fetchObject($this->objectName);
-        /*elseif ($arrayReturn) {
-            $flowBD = $this->executeDbal($sql, $values, self::$FETCHROW);
-            $flowBD = $this->djoin($flowBD, $this->object, true, $recursif);
-        }*/
-        else {
-
-            $this->fetch_option = PDO::FETCH_NAMED;
-            $rows = $this->executeDbal($sql, $values, self::$FETCH);
-            $flowBD = $this->djoin($rows, $this->object, $collection, $recursif);
-        }
-        if (!$flowBD)
-            $flowBD = $this->object;
-
-        $flowBD->dvfetched = true;
-
-        return $flowBD;
-    }
-
-
-    /**
      * Return array of base entity
      *
      * @param type $sql
@@ -1529,138 +1503,11 @@ class DBAL extends Database
     }
 
 
-    private function inarray4($flowvalue)
-    {
-        $return = null;
-        for ($i = 0; $i < count($flowvalue); $i++) {
-            if (isset($flowvalue[$i])) {
-                $return = $flowvalue[$i];
-                unset($flowvalue[$i]);
-                break;
-            }
-        }
-        return $return;
-    }
-
-    /**
-     * orm v_3.0
-     * methode recurcivi qui permet de recreer les entités imbriques dans l'entité courantes
-     * prend en parametre un tableau qui est le résultat d'une requete avec jointure et retourne
-     * l'entité souhaité.
-     * la version actuelle ne peut traiter que la premiere couche d'imbrication mais c'est deja un bon debut
-     *
-     * @param type $flowBD
-     * @param type $object
-     * @param type $entity_link_list
-     * @param type $arrayReturn
-     * @param type $list
-     * @param type $recursif
-     *
-     * @return type
-     */
-
-
-    protected $iteration = 0;
-    protected $limit_iteration = 0;
-
-    private function orm($flowBD, $object, $imbricateindex = 0, $recursif = true, $collection = false)
-    {
-
-        $object_array = (array)$object;
-        if ($this->object->dvtranslated_columns)
-            $object_array += array_combine($this->object->dvtranslated_columns, $this->object->dvtranslated_columns);
-
-        foreach ($object_array as $key => $value) {
-            //                    $imbricateindex = 0;
-
-            $k = str_replace(Model::shortClassName($object), '', $key);
-            $k = str_replace('*', '', $k);
-            $k2 = substr($k, 2);
-
-            foreach ($flowBD as $key2 => $value2) {
-
-                if (is_object($value)) {
-                    // object imbricate
-                    $attclassname = strtolower(Model::shortClassName($value));
-
-                    if (
-                        isset($this->entity_link_list[$attclassname . ":" . $key])
-                        && $key == substr($key2, 0, -3)
-                        //&& $this->entity_link_list[$attclassname.":".$key] == $attclassname.":".substr($key2, 0, -3)
-                    ) {
-                        //if (strtolower(get_class($value)) . '_id' == $key2) {
-                        // ETAPE 8.2 (v8.1) : la relation n'est plus re-hydratee ici
-                        // par un second appel findByIdDbal() recursif - cette
-                        // recursion n'avait aucun point d'entree atteignable en
-                        // prod (voir chantier 3) et provoquait un crash (connexion
-                        // PDO nullifiee par executeDbal() entre les deux requetes
-                        // sur la meme instance). setId() suffit : la relation reste
-                        // hydratee a la demande via Model::__belongto().
-                        if (is_array($flowBD[$key2])) {
-
-                            $imbricateindex++;
-                            $value->setId($this->inarray4($flowBD[$key2]));
-                        } else {
-
-                            $value->setId($flowBD[$key . "_id"]);
-                        }
-                        $object_array[$key] = $value;
-
-                        $this->instanciateVariable($object);
-                        break;
-                    }
-                } elseif (is_array($value)) {
-                    if ($collection)
-                        $object_array[$key] = $object->__hasmany(strtolower(get_class($value[0])));
-                    else
-                        $object_array[$key] = $value;
-
-                    break;
-                } else {
-                    if ($k2 == $key2 || $key == $key2) {
-                        if (is_array($flowBD[$key2])) {
-                            //dv_dump($flowBD[$key2]);
-                            $object_array[$key] = $flowBD[$key2];
-                        } else {
-                            $object_array[$key] = $flowBD[$key2];
-                        }
-
-                        break;
-                    }
-                }
-            }
-        }
-
-        $object_array["dvinrelation"] = true;
-
-        return $object_array;
-    }
-
-    /**
-     *
-     * @param type $flowBD les données de la bd extrait par PDO avec le parametre PDO::FETCH_NAMED
-     * @param type $object the instance of the entity
-     * @param Boolean $collection
-     * @param Boolean $recursif weither or not the requeste should go deeper in finding entity relation.
-     * @return type
-     */
-    private function djoin($flowBD, $object, $collection = false, $recursif = true)
-    {
-
-        if (!is_array($flowBD)) {
-            return null;
-        }
-
-        if ($this->object->dvtranslate) {
-            $flowBD = (object)$flowBD;
-            $this->getLangValues($flowBD, $this->object->dvtranslated_columns);
-            $flowBD = (array)$flowBD;
-        }
-
-        $object_array = $this->orm($flowBD, $object, 0, $recursif, $collection);
-
-        return Bugmanager::cast((object)$object_array, get_class($object));
-    }
+    // ETAPE 8.4 (v8.1) : inarray4()/orm()/djoin() retires - leur seul appelant,
+    // __findOne() (lui-meme retire), a ete remplace par __findOneRow()/dbrow()
+    // dans findByIdDbal(). $iteration/$limit_iteration (proprietes ci-dessus,
+    // et QueryBuilder::first()) n'avaient plus aucun lecteur une fois la
+    // recursion d'orm() deja retiree en ETAPE 8.2 - supprimes avec le reste.
 
     public $hasrelation = false;
     public $objectKeyValue = [];
