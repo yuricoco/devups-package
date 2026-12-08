@@ -1174,6 +1174,38 @@ trait ModelTrait
         return array_combine($metadata->identifier, $metadata->identifier);
     }
 
+    /**
+     * ETAPE 8.6 (v8.1) : helper partage - colonne(s) => valeur(s) courante(s)
+     * identifiant CETTE instance, construit sur getIdentifyKey() (les noms
+     * de colonnes, deja agnostiques au simple/composite via
+     * $metadata->identifier). Point unique vise par findByIdDbal(),
+     * deleteDbal(), QueryBuilder::whereId()/set() pour remplacer le ".id"
+     * code en dur qui ne marche que pour une cle simple nommee "id" -
+     * chantier 3, point 3 (conventions implicites -> metadonnees Doctrine).
+     *
+     * Une colonne composite (ex. "tree_id") est portee soit par un champ
+     * scalaire deja hydrate sur l'instance (dynamique, voir hydrateData()),
+     * soit - avant toute hydratation - par l'objet de relation associe
+     * (son id, potentiellement encore null sur une instance neuve).
+     *
+     * @return array colonne => valeur
+     */
+    public function entityIdentifier()
+    {
+        $values = [];
+        foreach (static::getIdentifyKey() as $column) {
+            if (property_exists($this, $column)) {
+                $values[$column] = $this->{$column};
+                continue;
+            }
+
+            $field = substr($column, -3) === '_id' ? substr($column, 0, -3) : $column;
+            $values[$column] = isset($this->{$field}) ? $this->{$field}?->getId() : null;
+        }
+
+        return $values;
+    }
+
 
     /**
      * @param $next
