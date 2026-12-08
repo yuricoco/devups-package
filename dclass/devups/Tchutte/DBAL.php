@@ -314,7 +314,10 @@ class DBAL extends Database
                     $query = $this->link->prepare($sql);
                     $success = $query->execute(['lr_parent_id' => $id, 'lr_entity_id' => $entity->getId()])
                         or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values, $entityTable));
-                    $this->link = null;
+                    // ETAPE 8.3 (v8.1) : le "$this->link = null;" ici ne fermait pas
+                    // la connexion partagee (voir executeDbal()) et cassait toute
+                    // 2e entite "lr" rencontree dans la meme boucle objectCollection
+                    // ci-dessus (prepare() sur null).
                 } else {
 
                     $keyvalue[strtolower(Model::shortClassName($entity)) . "_id"] = $entity->getId();
@@ -649,10 +652,18 @@ class DBAL extends Database
             // pouvoir intercepter l'erreur. Hors production, le message porte
             // la requete et ses parametres.
             throw \dclass\devups\Tchutte\DBALException::fromThrowable($exception, $sql, (array)$values);
-        } finally {
-            // Fermeture de la connexion
-            $this->link = null;
         }
+        // ETAPE 8.3 (v8.1) : le "finally { $this->link = null; }" retire ici ne
+        // fermait jamais reellement la connexion - $pdocache[SHARED_CONNECTION_KEY]
+        // (constructeur, plus haut) en garde sa propre reference pour toute la
+        // duree de la requete, donc le prochain `new DBAL()` recuperait le MEME
+        // objet PDO encore ouvert (verifie par spl_object_id(), voir pdo()).
+        // Seul effet reel : casser toute instance DBAL reutilisee pour une 2e
+        // requete (orm(), __cursor()) avec `Call to a member function prepare()
+        // on null`. La connexion partagee (SHARED_CONNECTION_KEY) est deja le
+        // bon mecanisme pour limiter le nombre de connexions ouvertes ; PHP
+        // libere lui-meme la connexion a la fin du cycle de vie de la requete/du
+        // script, quand $pdocache disparait.
     }
 
     /**
