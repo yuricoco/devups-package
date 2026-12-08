@@ -1160,7 +1160,17 @@ class DBAL extends Database
         // (ModelTrait.php) liste d'abord les associations ("<relation>_id"), donc
         // pour toute entite avec >= 1 relation ManyToOne/OneToOne, ce where filtrait
         // sur la mauvaise colonne et ne trouvait jamais la ligne demandee.
-        $where = ' where `' . $this->table . '`.id = ? ';
+        // ETAPE 8.6 (v8.1) : remplace le ".id" fixe par entityIdentifier()
+        // (ModelTrait.php) - lit $metadata->identifier (Doctrine) au lieu de
+        // supposer une cle simple nommee "id", sans changer le comportement
+        // actuel (seul cas existant aujourd'hui) - prepare le terrain pour
+        // une cle composite (chantier distinct).
+        $identifier = $object->entityIdentifier();
+        $values = array_values($identifier);
+        $where = ' where ' . implode(' and ', array_map(
+            fn($column) => "`{$this->table}`.`$column` = ?",
+            array_keys($identifier)
+        )) . ' ';
         if ($id_lang)
             $this->id_lang = $id_lang;
         if ($object->dvtranslate && $this->id_lang) {
@@ -1183,7 +1193,7 @@ class DBAL extends Database
         // getInstance()/Model::find(). hydrateData() (ModelTrait.php) positionne
         // deja value->setId($flowBD[$key.'_id']) pour toute relation ManyToOne/
         // OneToOne : orm() ne faisait rien de plus pour ce cas, en moins generique.
-        $flowBD = $this->__findOneRow($select . $join . $where, array($object->id));
+        $flowBD = $this->__findOneRow($select . $join . $where, $values);
         if (!$flowBD)
             $flowBD = $this->object;
 
@@ -1199,12 +1209,17 @@ class DBAL extends Database
             $this->instanciateVariable($object);
         endif;
 
-        if ($this->softdelete && $force == false)
-            $sql = "UPDATE `" . $this->table . "` SET deleted_at = NOW() WHERE id = ?";
-        else
-            $sql = "DELETE FROM `" . $this->table . "` WHERE id = ?";
+        // ETAPE 8.6 (v8.1) : remplace le ".id" fixe par entityIdentifier()
+        // (ModelTrait.php) - meme raisonnement que findByIdDbal().
+        $identifier = ($object ?? $this->object)->entityIdentifier();
+        $where = implode(' and ', array_map(fn($column) => "`$column` = ?", array_keys($identifier)));
 
-        return $this->executeDbal($sql, [$this->instanceid], self::$DELETE);
+        if ($this->softdelete && $force == false)
+            $sql = "UPDATE `" . $this->table . "` SET deleted_at = NOW() WHERE $where";
+        else
+            $sql = "DELETE FROM `" . $this->table . "` WHERE $where";
+
+        return $this->executeDbal($sql, array_values($identifier), self::$DELETE);
     }
 
     protected function __count($sql, $values = [])

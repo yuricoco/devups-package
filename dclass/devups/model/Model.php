@@ -373,7 +373,12 @@ class Model extends \dclass\devups\model\ModelSerializer
         } else {
             $qb = new QueryBuilder($this, false);
 //            if ($arrayvalues)
-            return $qb->whereId($this->id)->update($arrayvalues, $seton, $case);
+            // ETAPE 8.6 (v8.1) : entityIdentifier() (ModelTrait.php) remplace
+            // $this->id - lit $metadata->identifier au lieu de supposer une
+            // cle simple nommee "id", sans changer le comportement actuel
+            // (seul cas existant). whereId() sait deja gerer un tableau
+            // colonne => valeur (voir where(), branche tableau).
+            return $qb->whereId($this->entityIdentifier())->update($arrayvalues, $seton, $case);
 
 //            return $qb->whereId($this->id)->update($this->dvpersistence, $seton, $case);
         }
