@@ -2040,18 +2040,6 @@ class QueryBuilder extends \DBAL
         return $this->__findOneRow($this->query, $this->parameters);
     }
 
-    /*public function getRows($callbackexport = null)
-    {
-        $this->initSelect();
-        $this->query .= $this->_join;
-        $this->sequensization();
-
-        if (self::$debug)
-            return $this->getSqlQuery();
-
-        return $this->__findAllRow($this->query, $this->parameters, $callbackexport);
-    }*/
-
     public function getInstance($column = "*", $nullable = false)
     {
 

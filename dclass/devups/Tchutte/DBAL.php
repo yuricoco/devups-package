@@ -1116,36 +1116,6 @@ class DBAL extends Database
         return $db->executeDbal($sql, [], 1);
     }
 
-    /**
-     * findAllDbal
-     * returne toutes les occurences de l'entite en bd
-     *
-     * @return array
-     */
-    public function findAllDbal($critere = "")
-    {
-        $sql = 'select * from `' . $this->table . '` ' . $critere;
-        $query = $this->link->prepare($sql);
-        $query->execute();
-        $flowBD = $query->fetchAll(PDO::FETCH_CLASS, $this->objectName);
-
-        return $flowBD;
-    }
-
-    /*protected function initdefaultjoin()
-    {
-        if (!empty($this->entity_link_list)) {
-            $entity_links = array_keys($this->entity_link_list);
-            foreach ($entity_links as $entity_link) {
-                $class_attrib = explode(":", $entity_link);
-                if ($class_attrib[0] != $class_attrib[1])
-                    $this->defaultjoin .= " left join `" . $class_attrib[0] . "` " . $class_attrib[1] . " on " . $class_attrib[1] . ".id = " . $this->table . "." . $class_attrib[1] . "_id";
-                else
-                    $this->defaultjoin .= " left join `" . $class_attrib[0] . "` on " . $class_attrib[0] . ".id = " . $this->table . "." . $class_attrib[0] . "_id";
-            }
-        }
-    }*/
-
     public function findByIdDbal($object = null, $recursif = true, $collection = false, $id_lang = null)
     {
         $this->defaultjoin = "";
@@ -1154,7 +1124,11 @@ class DBAL extends Database
         endif;
         $join = "";
         $columns = "{$this->table}.`" . implode("`, {$this->table}.`", $this->objectVar) . "`";
-        $where = ' where `' . $this->table . '`.' . $this->objectVar[0] . ' = ? ';
+        // ETAPE 8.2 (v8.1) : objectVar[0] n'est pas forcement "id" - entityKey()
+        // (ModelTrait.php) liste d'abord les associations ("<relation>_id"), donc
+        // pour toute entite avec >= 1 relation ManyToOne/OneToOne, ce where filtrait
+        // sur la mauvaise colonne et ne trouvait jamais la ligne demandee.
+        $where = ' where `' . $this->table . '`.id = ? ';
         if ($id_lang)
             $this->id_lang = $id_lang;
         if ($object->dvtranslate && $this->id_lang) {
@@ -1170,7 +1144,7 @@ class DBAL extends Database
         if ($this->softdelete)
             $where .= ' and `' . $this->table . '`.deleted_at is null ';
 
-        return $this->__findOne($select . $join . $where, array($this->objectValue[0]), $collection, $recursif);
+        return $this->__findOne($select . $join . $where, array($object->id), $collection, $recursif);
     }
 
     public function deleteDbal($object = null, $force = false)
@@ -1190,12 +1164,7 @@ class DBAL extends Database
 
     protected function __count($sql, $values = [])
     {
-
         return $this->executeDbal($sql, $values, self::$FETCHCOLUMN);
-        $query = $this->link->prepare($sql);
-        $query->execute($values) or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values));
-
-        return $query->fetchColumn();
     }
 
 
@@ -1590,16 +1559,6 @@ class DBAL extends Database
         if ($this->object->dvtranslated_columns)
             $object_array += array_combine($this->object->dvtranslated_columns, $this->object->dvtranslated_columns);
 
-        /*if(get_class($object) == "Enterprise")
-            die(var_dump($object_array));*/
-
-        if ($this->limit_iteration != 0 && $this->iteration >= $this->limit_iteration) {
-
-            $object_array["dvinrelation"] = true;
-
-            return $object_array;
-        }
-
         foreach ($object_array as $key => $value) {
             //                    $imbricateindex = 0;
 
@@ -1611,8 +1570,6 @@ class DBAL extends Database
 
                 if (is_object($value)) {
                     // object imbricate
-                    $innerrecursif = $recursif;
-
                     $attclassname = strtolower(Model::shortClassName($value));
 
                     if (
@@ -1621,35 +1578,22 @@ class DBAL extends Database
                         //&& $this->entity_link_list[$attclassname.":".$key] == $attclassname.":".substr($key2, 0, -3)
                     ) {
                         //if (strtolower(get_class($value)) . '_id' == $key2) {
-                        /*if($attclassname.":".$key == "tree_item:enterprise_type"){ //  && $key2 == "enterprise_type_id"
-                            die(var_dump($key, $flowBD, $flowBD[$key."_id"], $attclassname, $attclassname.":".substr($key, 0, -3)));
-                        }*/
-                        if (!empty($this->collect)) {
-                            $el = strtolower(Model::shortClassName($object)) . "." . strtolower(Model::shortClassName($value));
-                            if (!in_array($el, $this->collect)) {
-                                //break;
-                                $innerrecursif = false;
-                            }
-                        }
+                        // ETAPE 8.2 (v8.1) : la relation n'est plus re-hydratee ici
+                        // par un second appel findByIdDbal() recursif - cette
+                        // recursion n'avait aucun point d'entree atteignable en
+                        // prod (voir chantier 3) et provoquait un crash (connexion
+                        // PDO nullifiee par executeDbal() entre les deux requetes
+                        // sur la meme instance). setId() suffit : la relation reste
+                        // hydratee a la demande via Model::__belongto().
                         if (is_array($flowBD[$key2])) {
 
                             $imbricateindex++;
-                            $this->iteration++;
                             $value->setId($this->inarray4($flowBD[$key2]));
-
-                            if ($innerrecursif)
-                                $object_array[$key] = $this->findByIdDbal($value);
-                            else
-                                $object_array[$key] = $value;
                         } else {
 
-                            $this->iteration++;
                             $value->setId($flowBD[$key . "_id"]);
-                            if ($innerrecursif)
-                                $object_array[$key] = $this->findByIdDbal($value);
-                            else
-                                $object_array[$key] = $value;
                         }
+                        $object_array[$key] = $value;
 
                         $this->instanciateVariable($object);
                         break;
