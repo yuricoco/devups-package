@@ -568,6 +568,26 @@ class DBAL extends Database
     public static $FETCH = 4;
 
     /**
+     * ETAPE 8.5 (v8.1) : compteur de requetes SQL executees, partage par
+     * toutes les instances DBAL du cycle courant (requete HTTP ou script
+     * CLI) - detecte le N+1 (hydratation dispersee, sans _with()) qui ne
+     * provoque aucune erreur, juste un cycle anormalement couteux en
+     * requetes. Voir Log::installGlobalHandler() pour le seuil et le log.
+     */
+    private static int $queryCount = 0;
+
+    public static function queryCount(): int
+    {
+        return self::$queryCount;
+    }
+
+    /** Reinitialise le compteur - utile entre deux tests d'un meme processus PHP. */
+    public static function resetQueryCount(): void
+    {
+        self::$queryCount = 0;
+    }
+
+    /**
      * createDbal
      * persiste les entités en base de données.
      *
@@ -576,6 +596,7 @@ class DBAL extends Database
      */
     public function executeDbal($sql, $values = [], $action = 0, $force = false)
     {
+        self::$queryCount++;
 
         try {
             $query = $this->link->prepare($sql);
@@ -659,8 +680,8 @@ class DBAL extends Database
         // duree de la requete, donc le prochain `new DBAL()` recuperait le MEME
         // objet PDO encore ouvert (verifie par spl_object_id(), voir pdo()).
         // Seul effet reel : casser toute instance DBAL reutilisee pour une 2e
-        // requete (orm(), __cursor()) avec `Call to a member function prepare()
-        // on null`. La connexion partagee (SHARED_CONNECTION_KEY) est deja le
+        // requete (__cursor(), ou l'ancien orm() recursif retire en ETAPE 8.4)
+        // avec `Call to a member function prepare() on null`. La connexion partagee (SHARED_CONNECTION_KEY) est deja le
         // bon mecanisme pour limiter le nombre de connexions ouvertes ; PHP
         // libere lui-meme la connexion a la fin du cycle de vie de la requete/du
         // script, quand $pdocache disparait.

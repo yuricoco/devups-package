@@ -275,6 +275,31 @@ class Log
             if (!headers_sent())
                 self::respondWithFatal($fatal['message']);
         });
+
+        register_shutdown_function([self::class, 'reportSuspiciousQueryCount']);
+    }
+
+    /**
+     * ETAPE 8.5 (v8.1) : detecteur de N+1 - signale (sans jamais bloquer le
+     * cycle) un nombre de requetes SQL anormalement eleve pour une seule
+     * requete HTTP/script. N'agit qu'en dev/test (__prod) : en production
+     * ca deviendrait une ecriture dvups_log a chaque requete lourde, pas
+     * seulement un signal ponctuel a investiguer.
+     */
+    public static function reportSuspiciousQueryCount(): void
+    {
+        if (defined('__prod') && __prod)
+            return;
+
+        $count = \DBAL::queryCount();
+        $threshold = defined('QUERY_COUNT_WARNING_THRESHOLD') ? (int)QUERY_COUNT_WARNING_THRESHOLD : 30;
+        if ($count <= $threshold)
+            return;
+
+        self::warning(
+            "Cycle avec $count requetes SQL (seuil $threshold) - verifier les relations chargees en boucle sans _with() (N+1).",
+            ['class' => 'DBAL']
+        );
     }
 
     private static function respondWithFatal(string $message): void

@@ -123,6 +123,14 @@ define('LOG_MIN_LEVEL', dv_env('LOG_MIN_LEVEL', 'warning'));
 define('LOG_RETENTION_DAYS', dv_env('LOG_RETENTION_DAYS', 90));
 
 /**
+ * ETAPE 8.5 (v8.1) : seuil au-dela duquel un cycle (requete HTTP/script)
+ * est juge suspect en nombre de requetes SQL (DBAL::queryCount()) - voir
+ * Log::installGlobalHandler(). Signale un N+1 (hydratation sans _with())
+ * sans jamais bloquer le cycle ; actif seulement hors production (__prod).
+ */
+define('QUERY_COUNT_WARNING_THRESHOLD', (int)dv_env('QUERY_COUNT_WARNING_THRESHOLD', 30));
+
+/**
  * ETAPE L.1 : expiration des codes a 6 chiffres (activation, changement de
  * telephone, reinitialisation de mot de passe) et limiteur de frequence
  * generique (dclass/devups/RateLimiter.php) sur la connexion et la
