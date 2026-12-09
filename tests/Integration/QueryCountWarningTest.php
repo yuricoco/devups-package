@@ -12,12 +12,6 @@ use Devups\Tests\Support\DatabaseTestCase;
  */
 final class QueryCountWarningTest extends DatabaseTestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        \DBAL::resetQueryCount();
-    }
-
     public function testStaysSilentUnderTheThreshold(): void
     {
         \Tree::create(['name' => 'etape85_query_count_under']);
@@ -32,16 +26,23 @@ final class QueryCountWarningTest extends DatabaseTestCase
 
     public function testWarnsOnceTheThresholdIsCrossed(): void
     {
-        $treeId = \Tree::create(['name' => 'etape85_query_count_over']);
+        $threshold = (int)QUERY_COUNT_WARNING_THRESHOLD;
 
-        // isole le comptage de la creation ci-dessus : seule la boucle
-        // ci-dessous doit faire franchir le seuil, pour un test precis.
+        // simule le N+1 : (seuil + 1) lignes DISTINCTES chargees une a une
+        // (ex. relations differentes par ligne) plutot qu'un seul
+        // chargement groupe (_with()/batching). Des ids distincts, pas le
+        // meme id repete : depuis ETAPE 8.7 (v8.1), find() sur le MEME id
+        // est servi par le cache d'identite (DBAL::identityCacheGet()) et
+        // ne requete plus a chaque appel - ce test doit rester un vrai N+1,
+        // pas un cas que le cache resout deja.
+        $treeIds = [];
+        for ($i = 0; $i <= $threshold; $i++) {
+            $treeIds[] = \Tree::create(['name' => "etape85_query_count_over_$i"]);
+        }
+
         \DBAL::resetQueryCount();
 
-        // simule le N+1 : (seuil + 1) requetes individuelles plutot qu'un
-        // seul chargement groupe (_with()/batching).
-        $threshold = (int)QUERY_COUNT_WARNING_THRESHOLD;
-        for ($i = 0; $i <= $threshold; $i++) {
+        foreach ($treeIds as $treeId) {
             \Tree::find($treeId);
         }
 

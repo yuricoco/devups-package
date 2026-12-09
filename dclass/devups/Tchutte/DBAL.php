@@ -385,6 +385,73 @@ class DBAL extends Database
         return $success;
     }
 
+    /**
+     * ETAPE 8.7 (v8.1) : cache d'identite par cycle (requete HTTP/script),
+     * cle "Classe:id:lang" - evite de requeter N fois le MEME id quand N
+     * appels Model::find($id) distincts le demandent (ex. 50 commandes
+     * referencant 10 clients distincts -> 10 requetes au lieu de 50 si le
+     * code applicatif fait Client::find($id) dans une boucle plutot qu'un
+     * _with() groupe). Branche sur find()/getInstance() - le seul chemin
+     * "une ligne par id" reellement exerce aujourd'hui : belongto() (meme
+     * principe, meme lazy-load) et l'astuce __get() "$this->_relation"
+     * (ModelTrait.php) sont tous deux confirmes sans appelant/abandonnes,
+     * donc pas la bonne cible actuellement.
+     *
+     * Ne partage jamais l'instance elle-meme entre appelants - identityCacheGet()
+     * retourne un clone (jamais la reference cachee), donc muter l'objet
+     * recu par un appelant ne se repercute jamais sur un autre ni sur
+     * l'entree du cache : aucun changement de semantique par rapport a
+     * l'actuel "chaque find() recree un objet independant". Ne resout PAS
+     * le cas ou les ids demandes sont tous distincts (voir
+     * Log::reportSuspiciousQueryCount() pour ce cas, qui reste un vrai N+1).
+     */
+    private static array $identityCache = [];
+
+    /** Reinitialise le cache d'identite - utile entre deux tests d'un meme processus PHP. */
+    public static function resetIdentityCache(): void
+    {
+        self::$identityCache = [];
+    }
+
+    private static function identityCacheKey($classname, $id, $id_lang = null)
+    {
+        return $classname . ':' . $id . ':' . ($id_lang ?: '0');
+    }
+
+    public static function identityCacheGet($classname, $id, $id_lang = null)
+    {
+        $key = self::identityCacheKey($classname, $id, $id_lang);
+        return array_key_exists($key, self::$identityCache) ? clone self::$identityCache[$key] : null;
+    }
+
+    public static function identityCachePut($classname, $id, $id_lang, $instance): void
+    {
+        self::$identityCache[self::identityCacheKey($classname, $id, $id_lang)] = $instance;
+    }
+
+    /**
+     * ETAPE 8.7 (v8.1) : invalide toutes les entrees (toutes langues) du
+     * cache d'identite pour CET objet - a appeler sur tout chemin
+     * d'ecriture mono-ligne (updateDbal(), deleteDbal(), QueryBuilder::
+     * update() avec $arrayvalues) pour qu'un find() ulterieur dans le MEME
+     * cycle ne retourne pas une version perimee. Limite connue : une
+     * ecriture en masse (QueryBuilder::update() sans $arrayvalues, un WHERE
+     * touchant plusieurs lignes) n'invalide que l'id de $this->object, pas
+     * les autres lignes reellement affectees - un identity map complet sur
+     * ecriture en masse serait un chantier a part entiere, non couvert ici.
+     */
+    public static function invalidateIdentityCache($object): void
+    {
+        if (!$object || !$object->getId())
+            return;
+
+        $prefix = get_class($object) . ':' . $object->getId() . ':';
+        foreach (array_keys(self::$identityCache) as $key) {
+            if (str_starts_with($key, $prefix))
+                unset(self::$identityCache[$key]);
+        }
+    }
+
     public function belongto($entity, $relation)
     {
 
@@ -1091,6 +1158,8 @@ class DBAL extends Database
             $this->manyToManyAdd($object->getId(), false, null);
         }
 
+        self::invalidateIdentityCache($this->object);
+
         return $result;
     }
 
@@ -1219,7 +1288,10 @@ class DBAL extends Database
         else
             $sql = "DELETE FROM `" . $this->table . "` WHERE $where";
 
-        return $this->executeDbal($sql, array_values($identifier), self::$DELETE);
+        $result = $this->executeDbal($sql, array_values($identifier), self::$DELETE);
+        self::invalidateIdentityCache($object ?? $this->object);
+
+        return $result;
     }
 
     protected function __count($sql, $values = [])

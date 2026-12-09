@@ -573,6 +573,18 @@ trait ModelTrait
     public static function find($id, $id_lang = null, $qb = null)
     {
         $classname = get_called_class();
+
+        // ETAPE 8.7 (v8.1) : cache d'identite (DBAL::identityCacheGet/Put) -
+        // uniquement pour le cas simple (pas de $qb fourni par l'appelant,
+        // qui pourrait porter des _with()/jointures que le cache ne connait
+        // pas, et pas un $id tableau - bulk/composite, hors perimetre ici).
+        $useCache = !$qb && !is_array($id);
+        if ($useCache) {
+            $cached = DBAL::identityCacheGet($classname, $id, $id_lang);
+            if ($cached !== null)
+                return $cached;
+        }
+
         $reflection = new ReflectionClass(get_called_class());
         $entity = $reflection->newInstance();
 
@@ -590,8 +602,13 @@ trait ModelTrait
         } else
             $entity->setId($id);
 
-        return $qb->select()->where("this.id", "=", $id)
+        $instance = $qb->select()->where("this.id", "=", $id)
             ->getInstance();
+
+        if ($useCache && $instance && $instance->getId())
+            DBAL::identityCachePut($classname, $id, $id_lang, $instance);
+
+        return $instance;
     }
 
     /**

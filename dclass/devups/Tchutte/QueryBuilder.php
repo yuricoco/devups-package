@@ -427,7 +427,14 @@ class QueryBuilder extends \DBAL
             if (self::$debug)
                 dv_dump($this->set($arrayvalues, $seton, $case)->sequensization()->getSqlQuery());
 
-            return $this->set($arrayvalues, $seton, $case)->sequensization()->exec();
+            $result = $this->set($arrayvalues, $seton, $case)->sequensization()->exec();
+            // ETAPE 8.7 (v8.1) : invalide le cache d'identite (belongto())
+            // pour cet objet - voir DBAL::invalidateIdentityCache(). Ne
+            // couvre que ce chemin mono-ligne (Model::__update($arrayvalues)
+            // via whereId($this->entityIdentifier())), pas une mise a jour
+            // en masse sur un WHERE arbitraire.
+            self::invalidateIdentityCache($this->object);
+            return $result;
         }
         if (self::$debug)
             return $this->sequensization()->getSqlQuery();
