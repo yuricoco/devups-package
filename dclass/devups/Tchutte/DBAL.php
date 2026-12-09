@@ -439,13 +439,29 @@ class DBAL extends Database
      * touchant plusieurs lignes) n'invalide que l'id de $this->object, pas
      * les autres lignes reellement affectees - un identity map complet sur
      * ecriture en masse serait un chantier a part entiere, non couvert ici.
+     *
+     * ETAPE 8.8 (v8.1) : passe par entityIdentifier() plutot que getId() -
+     * une entite a cle composite (Project_member, voir
+     * CompositeKeyFixtureTest) n'a pas de colonne "id" et getId() y leve
+     * UndefinedPropertyException. Une cle composite (plus d'une colonne)
+     * n'est de toute facon jamais mise en cache par find() (voir
+     * ModelTrait::find(), $useCache exclut $id tableau) : rien a invalider
+     * dans ce cas, on sort tot.
      */
     public static function invalidateIdentityCache($object): void
     {
-        if (!$object || !$object->getId())
+        if (!$object)
             return;
 
-        $prefix = get_class($object) . ':' . $object->getId() . ':';
+        $identifier = $object->entityIdentifier();
+        if (count($identifier) !== 1)
+            return;
+
+        $id = reset($identifier);
+        if (!$id)
+            return;
+
+        $prefix = get_class($object) . ':' . $id . ':';
         foreach (array_keys(self::$identityCache) as $key) {
             if (str_starts_with($key, $prefix))
                 unset(self::$identityCache[$key]);
