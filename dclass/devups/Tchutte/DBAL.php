@@ -1330,7 +1330,62 @@ class DBAL extends Database
         return $filteredData;
     }
 
-    private function dbrow($flowBD, $global_config = [])
+    /**
+     * ETAPE 8.10 (v8.1) : batching/dataloader (point 4 audit hydratation) -
+     * precharge en UNE requete (whereIn) toutes les entites liees dont
+     * dbrow() a besoin pour un lot de lignes, au lieu d'une requete par
+     * ligne. Ne couvre que le cas courant : colonnes par defaut ("*"/vide),
+     * via la convention "<entity>_id" - une relation avec callback reste
+     * volontairement par ligne (le callback choisit lui-meme ce qu'il
+     * execute sur le QueryBuilder/la ligne qu'on lui passe, impossible a
+     * batcher generiquement). dbrow() retombe sur l'ancienne requete par
+     * ligne si une entite n'a pas ete prechargee ici (ex. __findOneRow()/
+     * __cursor(), qui n'appellent pas cette methode).
+     */
+    private function preloadRelations(array $rows, $global_config = []): array
+    {
+        $preloaded = [];
+
+        if (empty($this->_with) || empty($rows))
+            return $preloaded;
+
+        foreach ($this->_with as $entityKey => $columns) {
+            if (is_callable($columns) || ($columns && $columns !== '*'))
+                continue;
+
+            extract(EntityCore::parseEntity($entityKey));
+            if (!isset($global_config[ucfirst($classentity)]))
+                continue;
+
+            $fkColumn = $classentity . '_id';
+            $ids = [];
+            foreach ($rows as $row) {
+                $id = $row[$fkColumn] ?? null;
+                if (is_array($id))
+                    $id = reset($id);
+                if ($id)
+                    $ids[$id] = true;
+            }
+
+            if (!$ids)
+                continue;
+
+            $entity_magic = $global_config[ucfirst($classentity)]['namespace_name'];
+            $q = $entity_magic::whereId(array_keys($ids), $this->id_lang);
+            foreach ($relations as $relation => $cols)
+                $q->with($relation, $cols);
+
+            $byId = [];
+            foreach ($q->get() as $instance)
+                $byId[$instance->getId()] = $instance;
+
+            $preloaded[$entityKey] = $byId;
+        }
+
+        return $preloaded;
+    }
+
+    private function dbrow($flowBD, $global_config = [], $preloaded = [])
     {
 
         // if ($this->object->dvtranslate && !$this->id_lang) {
@@ -1373,8 +1428,11 @@ class DBAL extends Database
                         $valuedata = $columns($entity_magic::where($this->objectName . "_id", $flowBD->{"id"}));
                 } else {
                     $entity_magic = $global_config[ucfirst($classentity)]['namespace_name'];
-                    if ($flowBD->{$entity . "_id"}) {
-                        $q = $entity_magic::whereId($flowBD->{$entity . "_id"});
+                    $fkId = $flowBD->{$entity . "_id"};
+                    if ($fkId && isset($preloaded[$cname][$fkId])) {
+                        $valuedata = clone $preloaded[$cname][$fkId];
+                    } else if ($fkId) {
+                        $q = $entity_magic::whereId($fkId);
 
                         foreach ($relations as $relation => $cols) {
 
@@ -1564,8 +1622,9 @@ class DBAL extends Database
         $rows = $this->executeDbal($sql, $values, self::$FETCHALL);
 
         global $global_config;
+        $preloaded = $this->preloadRelations($rows, $global_config);
         foreach ($rows as $row) {
-            $result[] = $this->dbrow($row, $global_config);
+            $result[] = $this->dbrow($row, $global_config, $preloaded);
         }
 
         return $result;
