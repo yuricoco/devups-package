@@ -37,6 +37,7 @@ class DBAL extends Database
     protected $collect = [];
     public $_join_table = [];
     public $_with = [];
+    public $_withBatched = [];
     public $_without = [];
     public $_with_lang = [];
     public $_query_values = [];
@@ -1385,7 +1386,43 @@ class DBAL extends Database
         return $preloaded;
     }
 
-    private function dbrow($flowBD, $global_config = [], $preloaded = [])
+    /**
+     * ETAPE 8.12 (v8.1) : pendant de preloadRelations() pour withBatched()
+     * (QueryBuilder.php) - la relation avec callback que preloadRelations()
+     * skippait volontairement (point 7 ci-dessus). Le $resolver, fourni par
+     * l'appelant, recoit en UN appel tous les ids distincts "<entity>_id" du
+     * lot et renvoie une map id => valeur ; aucune notion d'entite Doctrine/
+     * $global_config necessaire ici, le resolver est entierement
+     * autonome.
+     */
+    private function preloadBatchedRelations(array $rows): array
+    {
+        $preloaded = [];
+
+        if (empty($this->_withBatched) || empty($rows))
+            return $preloaded;
+
+        foreach ($this->_withBatched as $entity => $resolver) {
+            $fkColumn = $entity . '_id';
+            $ids = [];
+            foreach ($rows as $row) {
+                $id = $row[$fkColumn] ?? null;
+                if (is_array($id))
+                    $id = reset($id);
+                if ($id)
+                    $ids[$id] = true;
+            }
+
+            if (!$ids)
+                continue;
+
+            $preloaded[$entity] = $resolver(array_keys($ids));
+        }
+
+        return $preloaded;
+    }
+
+    private function dbrow($flowBD, $global_config = [], $preloaded = [], $preloadedBatched = [])
     {
 
         // if ($this->object->dvtranslate && !$this->id_lang) {
@@ -1447,6 +1484,20 @@ class DBAL extends Database
                 $flowBD->dvserialised[$cname] = $flowBD->{"$cname"};
             }
             ///$flowBD->{"$entity"}->hydrate($this->id_lang);
+        }
+
+        foreach ($this->_withBatched as $entity => $resolver) {
+            $fkId = $flowBD->{$entity . "_id"} ?? null;
+            if (!$fkId)
+                $valuedata = null;
+            else if (isset($preloadedBatched[$entity]) && array_key_exists($fkId, $preloadedBatched[$entity]))
+                $valuedata = $preloadedBatched[$entity][$fkId];
+            else {
+                $result = $resolver([$fkId]);
+                $valuedata = $result[$fkId] ?? null;
+            }
+            $flowBD->{"$entity"} = $valuedata;
+            $flowBD->dvserialised[$entity] = $valuedata;
         }
 
         $flowBD->dvold = clone $flowBD;
@@ -1623,8 +1674,9 @@ class DBAL extends Database
 
         global $global_config;
         $preloaded = $this->preloadRelations($rows, $global_config);
+        $preloadedBatched = $this->preloadBatchedRelations($rows);
         foreach ($rows as $row) {
-            $result[] = $this->dbrow($row, $global_config, $preloaded);
+            $result[] = $this->dbrow($row, $global_config, $preloaded, $preloadedBatched);
         }
 
         return $result;

@@ -260,6 +260,33 @@ class QueryBuilder extends \DBAL
         $this->_with[$entity] = $columns;
         return $this;
     }
+
+    /**
+     * ETAPE 8.12 (v8.1) : with() a callback (ex. with($entity, function($qb)
+     * {...})) reste volontairement par ligne (DBAL::dbrow()) - le callback
+     * decide lui-meme quoi executer, impossible a batcher sans changer son
+     * contrat. withBatched() est l'API opt-in a cote, sans rupture : $resolver
+     * recoit en UN appel le tableau des ids distincts "<entity>_id" de TOUTE
+     * la collection (convention identique a with()) et doit renvoyer une map
+     * id => valeur. DBAL::preloadRelations() l'appelle une fois avant la
+     * boucle dbrow() quand get()/__findAll() est utilise ; sur un seul resultat
+     * (__findOneRow()/__cursor()), $resolver est simplement appele avec un
+     * tableau a un seul id - comportement correct dans les deux cas, le gain
+     * de batching n'existe que sur une collection. Aucun clone automatique
+     * (contrairement a with() qui clone toujours une entite Model) : la
+     * valeur peut etre n'importe quoi (scalaire, tableau, entite, DTO), au
+     * resolver de cloner lui-meme si la valeur ne doit pas etre partagee
+     * entre plusieurs lignes qui referencent le meme id.
+     *
+     * @param $entity
+     * @param callable $resolver fn(array $ids): array [id => valeur]
+     * @return $this
+     */
+    public function withBatched($entity, callable $resolver)
+    {
+        $this->_withBatched[$entity] = $resolver;
+        return $this;
+    }
     /**
      * @param $entity
      * @param $columns Array

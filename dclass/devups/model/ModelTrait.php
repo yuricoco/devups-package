@@ -911,6 +911,16 @@ trait ModelTrait
     }
 
     /**
+     * @param $entity
+     * @param callable $resolver fn(array $ids): array [id => valeur]
+     * @return QueryBuilder
+     */
+    public static function withBatched($entity, callable $resolver)
+    {
+        return self::select()->withBatched($entity, $resolver);
+    }
+
+    /**
      * @param $classname
      * @param $alias
      * @param $constraint
