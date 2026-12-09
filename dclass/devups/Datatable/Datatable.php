@@ -716,7 +716,16 @@ EOF;
             // fallback deja ecrit juste en dessous.
             if (!$this->qbcustom)
                 throw new \RuntimeException('qbcustom non initialise');
-            $this->entity = $this->qbcustom->where("this.id", $entity->id)->first();
+            // ETAPE 8.9 (v8.1) : entityIdentifier() (ModelTrait.php) plutot
+            // que "this.id"/$entity->id en dur - couvre aussi une cle
+            // composite (ex. Project_member), sans rien changer pour le cas
+            // actuel (une seule colonne "id" sur toute entite existante,
+            // where() avec une seule paire reste equivalent a l'ancien
+            // appel).
+            $identifier = $entity->entityIdentifier();
+            $this->entity = count($identifier) === 1
+                ? $this->qbcustom->where("this.id", $entity->id)->first()
+                : $this->qbcustom->where($identifier)->first();
         }catch(\Throwable $e){
             $this->entity = $entity;
         }

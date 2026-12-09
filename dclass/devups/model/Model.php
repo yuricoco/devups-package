@@ -581,14 +581,46 @@ class Model extends \dclass\devups\model\ModelSerializer
         return $this;
     }*/
 
+    /**
+     * ETAPE 8.9 (v8.1) : cle composite (point 3bis audit hydratation) -
+     * toute entite avec une colonne "id" (le cas d'aujourd'hui, sans
+     * exception) garde EXACTEMENT le comportement actuel, premiere
+     * branche. Une entite sans colonne "id" (cle composite, ex.
+     * Project_member : project_id+member_id) n'a rien a renvoyer ici -
+     * retombe sur entityIdentifier() (chantier A), et renvoie le tableau
+     * colonne => valeur tel quel quand il y a plus d'une colonne.
+     * Datatable::tablebodybuilder() (dclass/devups/Datatable/Datatable.php)
+     * attendait deja ce tableau (implode(",", $this->entity_id) si
+     * is_array()) avant meme cette generalisation - ecrit pour ce jour-la,
+     * jamais exerce faute d'entite composite reelle.
+     */
     public function getId()
     {
-        return $this->id;
+        if (property_exists($this, 'id'))
+            return $this->id;
+
+        $identifier = $this->entityIdentifier();
+        return count($identifier) === 1 ? reset($identifier) : $identifier;
     }
 
+    /**
+     * ETAPE 8.9 (v8.1) : meme logique que getId() - une cle composite
+     * recoit un tableau colonne => valeur (ex. ['project_id' => 3,
+     * 'member_id' => 7]), affecte colonne par colonne via __set()
+     * (ModelTrait.php) qui sait deja router "xxx_id" vers
+     * $this->xxx->id.
+     */
     public function setId($id)
     {
-        $this->id = $id;
+        if (property_exists($this, 'id')) {
+            $this->id = $id;
+            return;
+        }
+
+        if (is_array($id)) {
+            foreach ($id as $column => $value)
+                $this->{$column} = $value;
+        }
     }
 
     public function scan_entity_core()
