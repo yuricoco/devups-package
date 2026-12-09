@@ -5224,3 +5224,168 @@ Envisager a terme de committer un `composer.lock` pour eviter que ce
 type de derive (deja rencontre une fois, voir commit `5066e31`) ne se
 reproduise silencieusement a chaque run.
 
+## Chantier v8.1 (audit hydratation Tchutte/DBAL) - CLOS 2026-12-09
+
+Declenche par une investigation de bug N+1. Branche `release/v8.0`,
+commits dans l'ordre : `34fc773`, `77f99d4`, `a60134a`, `2fc7587`,
+`7089e61`, `2b7d5f9`, `a979092`, `9d3f0d3`, `2b81e28`, `a2e9c98`.
+
+**Fait** :
+1. Suppression de `orm()`/`djoin()`/`__findOne()`/`inarray4()`
+   (`Tchutte/DBAL.php`) - code mort, deux chemins d'hydratation qui
+   divergeaient silencieusement ; `Model::__show()` passe desormais par
+   `__findOneRow()`/`dbrow()`, le meme chemin que `find()`.
+2. Suppression du `finally { $this->link = null; }` illusoire dans
+   `executeDbal()`/`manyToManyAdd()` - ne fermait jamais la connexion
+   PDO partagee, cassait seulement sa reutilisation sous appel imbrique.
+3. Detecteur N+1 : `DBAL::queryCount()` + `Log::reportSuspiciousQueryCount()`
+   (dev/test uniquement, jamais bloquant).
+4. Helper d'identifiant partage : `ModelTrait::entityIdentifier()` +
+   `getIdentifyKey()`, branche dans `findByIdDbal()`, `deleteDbal()`,
+   `Model::__update()` - plus de `.id` en dur.
+5. Cache d'identite par cycle sur `ModelTrait::find()` (jamais sur un
+   `$qb` personnalise ni un id composite) - toujours un clone, jamais
+   la reference partagee.
+6. Support cle composite (readiness) : `Model::getId()`/`setId()`
+   generalises (`property_exists($this,'id')` discrimine simple/
+   composite), `Datatable::getSingleRowRest()` composite-safe. Valide
+   concretement via une fixture locale `Project_member` (non commitee,
+   `src/devupstest/` est gitignore - voir plus bas).
+7. Batching `with()` : `DBAL::preloadRelations()` (`Tchutte/DBAL.php`)
+   charge en UNE requete `whereIn()` toute relation chargee en masse
+   sur une collection, au lieu d'une requete par ligne. Mesure concrete :
+   100 lignes partageant une relation -> 101 requetes avant, 2 apres.
+8. Nettoyage code mort : `ModelTrait::__update()` et
+   `ModelSerializer::__update()` supprimes - masques en permanence par
+   `Model::__update()` (le trait n'est utilise que par `Model`,
+   `ModelSerializer` n'est etendu que par `Model`).
+
+**Limite documentee, pas corrigee - `Datatable::addFilterParam()`**
+(`dclass/devups/Datatable/Datatable.php`) : construit sa cle de filtre
+a partir de `$param->getId()` en supposant un id scalaire unique
+(`"<class>.id:eq"`). Si `$param` est une entite a cle composite,
+`getId()` renvoie un tableau `colonne => valeur` (cf. point 6) et cette
+construction de cle casse silencieusement. Documente directement dans
+le code (docblock de la methode) plutot que seulement ici, pour qu'un
+futur lecteur du code tombe sur l'avertissement sans repasser par ce
+fichier.
+
+**Pas ouvert - le generateur `*Core.json`** (`dclass/model/EntityCore.php`,
+`dclass/generator/*`) n'a aucune notion de cle primaire nulle part - `id`
+est implicite, toujours genere, jamais declare dans le schema JSON.
+Ajouter le support composite la est un chantier de tooling a part
+(schema JSON + UI + templates), pas une extension ORM - a rouvrir
+seulement si une vraie entite composite doit un jour passer par le
+generateur CLI (aucune en production aujourd'hui).
+
+**Trouvaille environnementale, sans rapport avec ce chantier** : le
+hang `proc_open` deja documente sur `LogHandlerTest` touche aussi
+`ManageServeSessionGuardTest` (confirme) et probablement d'autres
+tests Integration qui shell-out (`CliMigrateFlagTest`,
+`CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`,
+`CmsOldImageTablesDropTest`, `GeneratorNamespaceEmissionTest`,
+`ImageExtensionColumnMigrationTest`, `LangScanCommandTest`,
+`LocationDropMigrationTest`, `MigrationRunnerTest`,
+`OrphanActionsCleanupMigrationTest`, `TranslatedRowBilingualFormatTest`,
+`TranslatedRowWithoutLangRowTest`, `TreeStatusUniqueConstraintsMigrationTest`).
+Lancer tout `tests/Integration` en un seul `phpunit` est devenu
+peu fiable sur cette machine Windows - toujours exclure cette liste
+(ou filtrer plus etroitement) plutot que lancer le dossier entier brut.
+
+**Evaluation d'ensemble de l'ORM (Tchutte/DBAL/QueryBuilder) a l'issue
+de ce chantier** :
+
+*Solide* : un seul chemin d'hydratation (plus de divergence `orm()`
+vs `dbrow()`), `entityIdentifier()` centralise la notion de cle partout
+(find/update/delete/getId/setId/Datatable), cache d'identite toujours
+clone (pas d'aliasing), detecteur N+1 non bloquant, batching `with()`
+qui regle le pire pattern de perf (liste + relation), connexion PDO
+unique verifiee saine (bufferisee, plus de bug de remise a `null`),
+code mort progressivement retire, chaque correctif couvert par un test
+d'integration dedie.
+
+*Encore limite, documente plutot que cache* : le support cle composite
+est une *readiness* non eprouvee (zero entite composite en
+production, seule validation = fixture locale non commitee) ; le
+generateur CLI n'est pas composite-aware ; `addFilterParam()` reste
+mono-colonne (voir ci-dessus) ; le batching `with()` ne couvre que le
+cas par defaut, une relation a callback reste du N+1 par choix de
+conception (voir point ouvert ci-dessous) ; une partie de
+`tests/Integration` ne tourne pas d'un seul bloc sous PHPUnit sur
+cette machine (hang `proc_open`, sans rapport avec l'ORM) ;
+`ModelSerializer::__delete()` porte potentiellement le meme defaut
+masque que `__update()` avait (a verifier, voir ci-dessous).
+
+Verdict : nettement plus robuste et plus rapide qu'avant ce chantier
+pour l'usage reel actuel (pas d'entite composite, listes de taille
+moderee) - un ORM maison bien compris et bien teste sur son perimetre
+actuel, avec des limites cartographiees plutot que des angles morts
+silencieux.
+
+### Point ouvert - batching des relations `with()` a callback
+
+`DBAL::preloadRelations()` (point 7 ci-dessus) saute volontairement
+toute entree `_with` dont la colonne est un callback
+(`with($entity, function($qb) {...})`) - le callback recoit soit la
+ligne brute, soit un `QueryBuilder` non execute, et decide lui-meme
+quoi en faire (`->first()`, `->get()`, `->count()`, filtres
+supplementaires...) : impossible a batcher generiquement sans changer
+ce contrat. Reste donc un vrai N+1 (une requete par ligne) si ce style
+de `with()` est utilise sur une grosse collection. Options a trancher
+si ce chantier est ouvert :
+
+1. **Dataloader explicite a deux phases** : le callback ne recoit plus
+   un `QueryBuilder`/une ligne, mais un objet `RelationLoader` qui
+   expose `->register($id)` (phase de collecte, appelee une fois par
+   ligne) puis, une fois toutes les lignes vues, `->resolve()` qui
+   batch effectivement (un `whereIn()` ou la logique du callback adaptee)
+   et redistribue par id. Le plus proche d'un vrai dataloader
+   GraphQL-style, mais **change la signature du callback** - rupture
+   pour tout `with(..., function(){...})` existant, a inventorier
+   d'abord (`grep -rn "with(.*function"` cote appelants).
+2. **Convention restreinte, pas de rupture** : n'autoriser le batching
+   que pour les callbacks qui se limitent a appeler `->first()`/`->get()`
+   sans condition additionnelle sur le `QueryBuilder` (detectable ?
+   difficile en PHP sans executer le callback). Peu robuste, risque de
+   faux negatifs silencieux - a priori pas recommande.
+3. **Nouvelle API opt-in, callback existant inchange** : garder
+   `with($entity, function(){...})` strictement comme aujourd'hui
+   (jamais batche), et introduire une methode distincte -
+   `withBatched($entity, fn($ids) => ...)` par exemple - qui recoit
+   directement le tableau d'ids dedupliques pour TOUTE la collection et
+   doit renvoyer une map `id => valeur`. Aucune rupture, migration
+   progressive site d'appel par site d'appel, mais demande de retrouver
+   et convertir chaque callback `with()` existant qui tourne sur une
+   grosse collection pour recolter le gain (pas automatique).
+4. **Ne pas batcher, documenter seulement** : ajouter un avertissement
+   dans le docblock de `with()`/`preloadRelations()` ("callback = N+1
+   assume") et laisser le detecteur N+1 (point 3) signaler les cas
+   reels en dev - cout zero, mais le probleme mesure reste present en
+   prod si un vrai cas a grosse collection existe.
+
+Recommandation si on ouvre ce chantier : commencer par l'inventaire
+des appelants (`grep` des `with(` a callback dans `src/`), pour savoir
+si ce cas a seulement un usage theorique (dans ce cas option 4) ou un
+ou deux sites d'appel reels sur une grosse collection (dans ce cas
+option 3, ciblee).
+
+### Point ouvert - `ModelSerializer::__delete()`, meme suspicion que `__update()`
+
+`ModelSerializer::__delete()` (`dclass/devups/model/ModelSerializer.php`)
+definit une methode du meme nom que `Model::__delete()`
+(`dclass/devups/model/Model.php:418`). Repere en passant pendant le
+nettoyage du point 8 ci-dessus, **pas verifie en detail ni touche** -
+a confirmer avant toute suppression :
+- Est-ce que `ModelSerializer` est bien etendu uniquement par `Model`
+  (comme pour `__update()`) - sinon une autre classe pourrait vraiment
+  dependre de cette implementation.
+- Est-ce que `Model::__delete()` fait bien tout ce que
+  `ModelSerializer::__delete()` fait (pas de divergence de
+  comportement a l'usage, contrairement a `__update()` ou
+  `Model::__update()` avait strictement plus de logique).
+- `grep -rn "parent::__delete\|ModelSerializer::__delete"` pour
+  confirmer qu'aucun appel ne redescend jusqu'a cette implementation.
+
+Si confirme mort, meme traitement que `__update()` : suppression +
+regression (162 Integration + 131 Unit) + sync sandbox + commit dedie.
+

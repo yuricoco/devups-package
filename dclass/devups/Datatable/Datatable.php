@@ -531,6 +531,18 @@ EOF;
                 </div>';
     }
 
+    /**
+     * ETAPE 8.11 (v8.1) : limite connue, non corrigee - si $param est une
+     * entite a cle composite (voir ModelTrait::entityIdentifier()),
+     * $param->getId() renvoie un tableau colonne => valeur (cf.
+     * Model::getId()) et non un scalaire : la cle de filtre construite ici
+     * ("<class>.id:eq" => tableau) ne correspond a aucune colonne SQL
+     * reelle et le filtre echoue silencieusement (aucune ligne filtree,
+     * pas d'erreur). Filtrer un Datatable PAR une entite a cle composite
+     * n'est donc pas supporte - aucun besoin concret aujourd'hui (zero
+     * entite composite en production), documente pour que ca ne surprenne
+     * pas un futur appelant plutot que corrige a l'aveugle.
+     */
     public function addFilterParam($param, $value = null)
     {
         if (is_object($param))
