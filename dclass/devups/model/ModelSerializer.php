@@ -53,18 +53,6 @@ class ModelSerializer extends \stdClass
         return $id;
     }
 
-    public function __delete($exec = true)
-    {
-        if ($exec) {
-            $dbal = new \DBAL();
-            return $dbal->deleteDbal($this);
-        } else {
-            $qb = new \QueryBuilder($this);
-            $qb->delete();
-            return $qb;
-        }
-    }
-
     /**
      * static method gives the path of the module where the entity is/
      * @return string the path of the module where the class is.
