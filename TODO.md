@@ -5308,13 +5308,12 @@ d'integration dedie.
 est une *readiness* non eprouvee (zero entite composite en
 production, seule validation = fixture locale non commitee) ; le
 generateur CLI n'est pas composite-aware ; `addFilterParam()` reste
-mono-colonne (voir ci-dessus) ; le batching `with()` ne couvre que le
-cas par defaut, une relation a callback reste du N+1 par choix de
-conception (voir point ouvert ci-dessous) ; une partie de
+mono-colonne (voir ci-dessus) ; le batching `with()` a callback n'est
+batche que si l'appelant migre vers `withBatched()` (voir ci-dessous -
+`with(..., function(){})` existant reste du N+1 par choix de
+conception, tant qu'il n'est pas converti) ; une partie de
 `tests/Integration` ne tourne pas d'un seul bloc sous PHPUnit sur
-cette machine (hang `proc_open`, sans rapport avec l'ORM) ;
-`ModelSerializer::__delete()` porte potentiellement le meme defaut
-masque que `__update()` avait (a verifier, voir ci-dessous).
+cette machine (hang `proc_open`, sans rapport avec l'ORM).
 
 Verdict : nettement plus robuste et plus rapide qu'avant ce chantier
 pour l'usage reel actuel (pas d'entite composite, listes de taille
@@ -5322,7 +5321,7 @@ moderee) - un ORM maison bien compris et bien teste sur son perimetre
 actuel, avec des limites cartographiees plutot que des angles morts
 silencieux.
 
-### Point ouvert - batching des relations `with()` a callback
+### Fait (option 3) - batching des relations `with()` a callback
 
 `DBAL::preloadRelations()` (point 7 ci-dessus) saute volontairement
 toute entree `_with` dont la colonne est un callback
@@ -5363,29 +5362,33 @@ si ce chantier est ouvert :
    reels en dev - cout zero, mais le probleme mesure reste present en
    prod si un vrai cas a grosse collection existe.
 
-Recommandation si on ouvre ce chantier : commencer par l'inventaire
-des appelants (`grep` des `with(` a callback dans `src/`), pour savoir
-si ce cas a seulement un usage theorique (dans ce cas option 4) ou un
-ou deux sites d'appel reels sur une grosse collection (dans ce cas
-option 3, ciblee).
+**Option 3 retenue et implementee** (commit `df13afd`) : nouvelle API
+opt-in `QueryBuilder::withBatched($entity, $resolver)` (+ passthrough
+statique `Model::withBatched()`), a cote de `with()` qui reste
+strictement inchange (aucune rupture). `$resolver` recoit en UN appel
+tous les ids distincts `<entity>_id` de toute la collection et renvoie
+une map `id => valeur` ; `DBAL::preloadBatchedRelations()` l'appelle
+une fois avant la boucle `dbrow()` sur une collection (`get()`), ou
+avec un seul id en fallback sur un resultat unique
+(`first()`/`__cursor()`). Aucun clone automatique (contrairement a
+`with()`) - la valeur peut etre n'importe quoi (scalaire, tableau,
+entite, DTO), au resolver de cloner si besoin. Teste :
+`tests/Integration/WithBatchedRelationTest.php` (1 appel resolver pour
+toute la collection, fallback single-row, non-regression sur `with()`
+existant). `with(..., function(){...})` existant reste du N+1 par
+defaut - le gain n'arrive que si un site d'appel migre explicitement
+vers `withBatched()` ; aucun site existant converti pour l'instant,
+pas de besoin concret identifie a ce jour.
 
-### Point ouvert - `ModelSerializer::__delete()`, meme suspicion que `__update()`
+### Fait - `ModelSerializer::__delete()`, meme suspicion que `__update()`
 
 `ModelSerializer::__delete()` (`dclass/devups/model/ModelSerializer.php`)
-definit une methode du meme nom que `Model::__delete()`
-(`dclass/devups/model/Model.php:418`). Repere en passant pendant le
-nettoyage du point 8 ci-dessus, **pas verifie en detail ni touche** -
-a confirmer avant toute suppression :
-- Est-ce que `ModelSerializer` est bien etendu uniquement par `Model`
-  (comme pour `__update()`) - sinon une autre classe pourrait vraiment
-  dependre de cette implementation.
-- Est-ce que `Model::__delete()` fait bien tout ce que
-  `ModelSerializer::__delete()` fait (pas de divergence de
-  comportement a l'usage, contrairement a `__update()` ou
-  `Model::__update()` avait strictement plus de logique).
-- `grep -rn "parent::__delete\|ModelSerializer::__delete"` pour
-  confirmer qu'aucun appel ne redescend jusqu'a cette implementation.
-
-Si confirme mort, meme traitement que `__update()` : suppression +
-regression (162 Integration + 131 Unit) + sync sandbox + commit dedie.
+definissait une methode du meme nom que `Model::__delete()`
+(`dclass/devups/model/Model.php:418`). Verifie : corps identique (meme
+`new DBAL()`/`deleteDbal()`, meme `new QueryBuilder()`/`delete()` -
+aucune divergence de comportement, contrairement a `__update()` ou
+`Model::__update()` avait strictement plus de logique), `ModelSerializer`
+confirme etendu uniquement par `Model`, et `grep -rn
+"parent::__delete\|ModelSerializer::__delete"` confirme qu'aucun appel
+ne redescend jusqu'a cette implementation. Supprime, commit `17505f7`.
 
