@@ -706,28 +706,6 @@ trait ModelTrait
     }
 
     /**
-     * update a part or an entire entity
-     * @example http://easyprod.spacekola.com description
-     * @param Mixed $arrayvalues
-     * @param Mixed $seton
-     * @param Mixed $case
-     * @return boolean | \QueryBuilder
-     */
-    public function __update($arrayvalues = null, $seton = null, $case = null, $defauljoin = true)
-    {
-        $dbal = new DBAL();
-        DBAL::$id_lang_static = $this->dvid_lang;
-        if (!$arrayvalues) {
-            return $dbal->updateDbal($this);
-        } else {
-            //            QueryBuilder::$debug = true;
-            $qb = new QueryBuilder($this, false);
-            return $qb->whereId($qb->identifier)->update($arrayvalues, $seton, $case);
-        }
-    }
-
-
-    /**
      * return the entity
      * when recursif set to false, attribut as relation manyToOne has just their id hydrated
      * when recursif set to true, the DBAL does recursif request to hydrate the association entity and those of it.

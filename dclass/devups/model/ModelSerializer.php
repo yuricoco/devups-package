@@ -53,32 +53,6 @@ class ModelSerializer extends \stdClass
         return $id;
     }
 
-    /**
-     * update a part or an entire entity
-     * @example http://easyprod.spacekola.com description
-     * @param Mixed $arrayvalues
-     * @param Mixed $seton
-     * @param Mixed $case
-     * @return boolean | \QueryBuilder
-     */
-    public function __update($arrayvalues = null, $seton = null, $case = null, $defauljoin = true)
-    {
-        $this->updated_at = date(\DClass\lib\Util::dateformat);
-        $dbal = new \DBAL();
-        \DBAL::$id_lang_static = $this->dvid_lang;
-//        dv_dump($arrayvalues, $this->dvpersistence);
-        if ($arrayvalues === null) {// && !$this->dvpersistence
-
-            return $dbal->updateDbal($this);
-        } else {
-            $qb = new \QueryBuilder($this, false);
-//            if ($arrayvalues)
-            return $qb->whereId($this->id)->update($arrayvalues, $seton, $case);
-
-//            return $qb->whereId($this->id)->update($this->dvpersistence, $seton, $case);
-        }
-    }
-    
     public function __delete($exec = true)
     {
         if ($exec) {
