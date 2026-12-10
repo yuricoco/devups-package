@@ -21,6 +21,16 @@ final class RequestNotMonitoredApiJsonTest extends TestCase
     protected function tearDown(): void
     {
         \Router::$api_route = false;
+
+        // testMissingControllerDoesNotTakeTheApiJsonShortcutOutsideApiContext()
+        // pointe $viewdir vers les vues admin pour forcer le rendu Blade
+        // degrade - sans restauration ici, ce global fuit vers les tests
+        // suivants du meme process (ex. PasswordResetTokenTest, qui a
+        // besoin des vues web/), qui echouent alors avec une ViewException
+        // "vue non trouvee" sans rapport avec ce qu'ils testent.
+        global $viewdir;
+        $viewdir = [web_dir . 'views'];
+
         parent::tearDown();
     }
 
