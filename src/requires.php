@@ -23,4 +23,5 @@ require 'devupscms/ModuleLocation/devupscms.modulelocation.php';
 
 require 'devupsfront/ModuleUser/devupsfront.moduleuser.php';
 
-require 'devupstest/ModuleTest/devupstest.moduletest.php'; 
+if (file_exists(__DIR__ . '/devupstest/ModuleTest/devupstest.moduletest.php'))
+    require 'devupstest/ModuleTest/devupstest.moduletest.php';
