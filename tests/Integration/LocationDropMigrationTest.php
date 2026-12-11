@@ -17,6 +17,7 @@ use PHPUnit\Framework\TestCase;
  * desormais sans erreur, quel que soit l'ordre dans lequel MySQL
  * resoudrait autrement le probleme.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class LocationDropMigrationTest extends TestCase
 {
     private const DB = 'devups_phpunit_location_drop';

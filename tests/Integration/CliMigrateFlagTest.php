@@ -14,6 +14,7 @@ use PHPUnit\Framework\TestCase;
  * MigrationRunner. Corrige en ignorant tout $argv[2] commencant par
  * "--" lors de la resolution du projet.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class CliMigrateFlagTest extends TestCase
 {
     public function testDryRunFlagAsArgv2IsNotMistakenForAProjectName(): void

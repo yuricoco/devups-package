@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
  * schema reconstitue a la main) : jamais sur `devups_phpunit`, deja au
  * nouveau schema (imagecms/dv_image n'y existent pas).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class CmsOldImageTablesDropTest extends TestCase
 {
     private const DB = 'devups_phpunit_drop_images';

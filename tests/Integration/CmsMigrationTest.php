@@ -22,6 +22,7 @@ use PHPUnit\Framework\TestCase;
  * Ce test-ci ne verifie donc que la reprise de donnees (INSERT/UPDATE),
  * pas la suppression des anciennes tables.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class CmsMigrationTest extends TestCase
 {
     private const DB = 'devups_phpunit_migration';

@@ -12,6 +12,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * bilingue {iso => valeur, ...} reconstruit par ModelTrait::parseLang()
  * depuis le GROUP_CONCAT doit rester identique.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class TranslatedRowBilingualFormatTest extends DatabaseTestCase
 {
     public function testARowWithTranslationsInBothLanguagesKeepsTheBilingualFormat(): void
