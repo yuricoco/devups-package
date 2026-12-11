@@ -473,7 +473,13 @@ class Router // extends Request
         $nbmap = count($routmap);
         self::$path = $routmap[$nbmap - 1];
 
-        if (!isset($_SESSION[ADMIN]) && (self::$path != 'connexion-action')) {
+        // ETAPE N.3 : "apidocs" (route\Admin::apidocsView()) a son propre
+        // garde can('read', 'Documentation') qui doit repondre 403 que la
+        // requete soit anonyme ou simplement sous-privilegiee - le meme
+        // code pour les deux cas, comme tout autre ecran protege par can().
+        // Sans cette exception, une requete anonyme etait redirigee vers
+        // login.php (302) avant meme d'atteindre ce garde, jamais 403.
+        if (!isset($_SESSION[ADMIN]) && (self::$path != 'connexion-action') && (self::$path != 'apidocs')) {
             //$token = sha1(\DClass\lib\Util::randomcode());
             // ETAPE 7.x : header() seul (sans die/exit) laissait l'execution
             // continuer jusqu'a produire un corps de reponse (souvent un
