@@ -108,7 +108,7 @@ class App extends Router
      * Devups (header.php, routeur) de tout ce qui suit (ORM, Blade...).
      * Jamais appelee ailleurs que par benchmarks/ - voir benchmarks/README.md.
      */
-    public function benchHelloView()
+    public function benchHelloView(): void
     {
         header('Content-Type: application/json');
         echo json_encode(['hello' => 'world']);
