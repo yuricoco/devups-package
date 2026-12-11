@@ -67,6 +67,13 @@ parameters:
         # jamais) - decouvert au LOT 7 niveau 4 (CI rouge sur une erreur
         # "config/constante.php" absente du checkout CI).
         - config/constante.php
+        # ETAPE 8.14 (v8.1) : meme raison que config/constante.php
+        # ci-dessus - src/devupstest/ est un module de scaffolding LOCAL
+        # ignore par git (gitignore), jamais vu par la CI ni par un clone
+        # neuf. Une baseline figee depuis un poste local ou il existe
+        # echoue en CI sur ces chemins absents ("neither a directory, nor
+        # a file path, nor a fnmatch pattern").
+        - src/devupstest/*
     # ETAPE 5.2 (v8.0, LOT 7) : checkMissingIterableValueType (option
     # PHPStan 1.x) a ete retiree en PHPStan 2.x (refus de demarrer :
     # "Unexpected item") - simplement supprimee ici, sans equivalent a

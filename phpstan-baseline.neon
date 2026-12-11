@@ -289,6 +289,42 @@ parameters:
 			path: dclass/devups/Api.php
 
 		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:benchRoute\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:compare\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:percentile\(\) has parameter \$sorted with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:readResult\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:run\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
+			message: '#^Method dclass\\devups\\Bench\\BenchRunner\:\:writeResult\(\) has parameter \$result with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Bench/BenchRunner.php
+
+		-
 			message: '#^Method Devups\\Container\:\:set\(\) has parameter \$value with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -6709,6 +6745,12 @@ parameters:
 			path: dclass/devups/Log.php
 
 		-
+			message: '#^Right side of && is always false\.$#'
+			identifier: booleanAnd.rightAlwaysFalse
+			count: 1
+			path: dclass/devups/Log.php
+
+		-
 			message: '#^Call to function array_key_exists\(\) with ''prod'' and array\{dir\?\: string, dry_run\?\: bool, force\?\: bool, step\?\: bool, confirm\?\: callable\(\)\: mixed\} will always evaluate to false\.$#'
 			identifier: function.impossibleType
 			count: 1
@@ -6915,19 +6957,13 @@ parameters:
 		-
 			message: '#^Access to offset 0 on an unknown class type\.$#'
 			identifier: class.notFound
-			count: 3
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
 			message: '#^Access to offset non\-falsy\-string on an unknown class type\.$#'
 			identifier: class.notFound
-			count: 2
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Access to property \$dvfetched on an unknown class type\.$#'
-			identifier: class.notFound
-			count: 2
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -6951,7 +6987,7 @@ parameters:
 		-
 			message: '#^Access to property \$dvtranslated_columns on an unknown class type\.$#'
 			identifier: class.notFound
-			count: 10
+			count: 7
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -6964,12 +7000,6 @@ parameters:
 			message: '#^Argument of an invalid type int supplied for foreach, only iterables are supported\.$#'
 			identifier: foreach.nonIterable
 			count: 3
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Call to function is_array\(\) with type will always evaluate to false\.$#'
-			identifier: function.impossibleType
-			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -7015,27 +7045,9 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Default value of the parameter \#2 \$values \(array\) of method DBAL\:\:__findOne\(\) is incompatible with type type\.$#'
-			identifier: parameter.defaultValue
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Default value of the parameter \#3 \$collection \(false\) of method DBAL\:\:__findOne\(\) is incompatible with type type\.$#'
-			identifier: parameter.defaultValue
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Default value of the parameter \#4 \$recursif \(true\) of method DBAL\:\:__findOne\(\) is incompatible with type type\.$#'
-			identifier: parameter.defaultValue
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^If condition is always false\.$#'
 			identifier: if.alwaysFalse
-			count: 2
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -7177,12 +7189,6 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:__findOne\(\) has invalid return type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^Method DBAL\:\:__findOneRow\(\) has parameter \$values with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
@@ -7297,6 +7303,18 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
+			message: '#^Method DBAL\:\:dbrow\(\) has parameter \$preloaded with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:dbrow\(\) has parameter \$preloadedBatched with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
 			message: '#^Method DBAL\:\:deleteDbal\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -7322,18 +7340,6 @@ parameters:
 
 		-
 			message: '#^Method DBAL\:\:deleteserialiseDbal\(\) should return int but returns string\.$#'
-			identifier: return.type
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:djoin\(\) has invalid return type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:djoin\(\) should return type but returns null\.$#'
 			identifier: return.type
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7376,18 +7382,6 @@ parameters:
 
 		-
 			message: '#^Method DBAL\:\:extractNestedData\(\) return type has no value type specified in iterable type array\.$#'
-			identifier: missingType.iterableValue
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:findAllDbal\(\) has parameter \$critere with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:findAllDbal\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7495,13 +7489,73 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:inarray4\(\) has no return type specified\.$#'
+			message: '#^Method DBAL\:\:identityCacheGet\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:inarray4\(\) has parameter \$flowvalue with no type specified\.$#'
+			message: '#^Method DBAL\:\:identityCacheGet\(\) has parameter \$classname with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheGet\(\) has parameter \$id with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheGet\(\) has parameter \$id_lang with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheKey\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheKey\(\) has parameter \$classname with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheKey\(\) has parameter \$id with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCacheKey\(\) has parameter \$id_lang with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCachePut\(\) has parameter \$classname with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCachePut\(\) has parameter \$id with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCachePut\(\) has parameter \$id_lang with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:identityCachePut\(\) has parameter \$instance with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7515,6 +7569,12 @@ parameters:
 		-
 			message: '#^Method DBAL\:\:instanciateVariable\(\) has no return type specified\.$#'
 			identifier: missingType.return
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:invalidateIdentityCache\(\) has parameter \$object with no type specified\.$#'
+			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
@@ -7591,44 +7651,32 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:orm\(\) has no return type specified\.$#'
-			identifier: missingType.return
+			message: '#^Method DBAL\:\:preloadBatchedRelations\(\) has parameter \$rows with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:orm\(\) has parameter \$collection with no type specified\.$#'
+			message: '#^Method DBAL\:\:preloadBatchedRelations\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:preloadRelations\(\) has parameter \$global_config with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:orm\(\) has parameter \$flowBD with no type specified\.$#'
-			identifier: missingType.parameter
+			message: '#^Method DBAL\:\:preloadRelations\(\) has parameter \$rows with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:orm\(\) has parameter \$imbricateindex with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:orm\(\) has parameter \$object with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:orm\(\) has parameter \$recursif with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Method DBAL\:\:orm\(\) is unused\.$#'
-			identifier: method.unused
+			message: '#^Method DBAL\:\:preloadRelations\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
@@ -7729,19 +7777,19 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^PHPDoc tag @return has invalid value \(\)\: Unexpected token "\\n     ", expected type at offset 165 on line 5$#'
+			message: '#^PHPDoc tag @return has invalid value \(\)\: Unexpected token "\\r\\n     ", expected type at offset 169 on line 5$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Parameter \#1 \$flowBD of method DBAL\:\:djoin\(\) expects type, int given\.$#'
+			message: '#^Parameter \#1 \$rows of method DBAL\:\:preloadBatchedRelations\(\) expects array, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Parameter \#1 \$sql of method DBAL\:\:__findOne\(\) expects type, string given\.$#'
+			message: '#^Parameter \#1 \$rows of method DBAL\:\:preloadRelations\(\) expects array, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7753,55 +7801,13 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Parameter \#2 \$values of method DBAL\:\:__findOne\(\) expects type, array\<int, mixed\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \#3 \$collection of method DBAL\:\:djoin\(\) expects bool, type given\.$#'
-			identifier: argument.type
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \#4 \$recursif of method DBAL\:\:djoin\(\) expects bool, type given\.$#'
-			identifier: argument.type
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \$collection of method DBAL\:\:__findOne\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \$flowBD of method DBAL\:\:djoin\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^Parameter \$id of method DBAL\:\:manyToManyDelete\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Parameter \$object of method DBAL\:\:djoin\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^Parameter \$object of method DBAL\:\:instanciateVariable\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \$recursif of method DBAL\:\:__findOne\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7819,12 +7825,6 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Parameter \$sql of method DBAL\:\:__findOne\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^Parameter \$values of method DBAL\:\:__findAll\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
@@ -7832,12 +7832,6 @@ parameters:
 
 		-
 			message: '#^Parameter \$values of method DBAL\:\:__findAllRow\(\) has invalid type type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Parameter \$values of method DBAL\:\:__findOne\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7928,6 +7922,12 @@ parameters:
 
 		-
 			message: '#^Property DBAL\:\:\$_with has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Property DBAL\:\:\$_withBatched has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -8025,7 +8025,7 @@ parameters:
 		-
 			message: '#^Property DBAL\:\:\$entity_link_list \(type\) in empty\(\) is not falsy\.$#'
 			identifier: empty.property
-			count: 4
+			count: 3
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -8077,6 +8077,12 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
+			message: '#^Property DBAL\:\:\$identityCache type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
 			message: '#^Property DBAL\:\:\$instanceid has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
@@ -8084,18 +8090,6 @@ parameters:
 
 		-
 			message: '#^Property DBAL\:\:\$iterat has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Property DBAL\:\:\$iteration has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
-			message: '#^Property DBAL\:\:\$limit_iteration has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -8205,7 +8199,7 @@ parameters:
 		-
 			message: '#^Result of and is always false\.$#'
 			identifier: logicalAnd.alwaysFalse
-			count: 2
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -8217,13 +8211,13 @@ parameters:
 		-
 			message: '#^Unreachable statement \- code above always terminates\.$#'
 			identifier: deadCode.unreachable
-			count: 3
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
 			message: '#^Variable \$classentity might not be defined\.$#'
 			identifier: variable.undefined
-			count: 3
+			count: 6
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -8241,7 +8235,7 @@ parameters:
 		-
 			message: '#^Variable \$relations might not be defined\.$#'
 			identifier: variable.undefined
-			count: 1
+			count: 2
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -9835,6 +9829,12 @@ parameters:
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
+			message: '#^Method QueryBuilder\:\:withBatched\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
 			message: '#^Method QueryBuilder\:\:without\(\) has parameter \$entity with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -10347,7 +10347,7 @@ parameters:
 		-
 			message: '#^Argument of an invalid type \$this\(Model\) supplied for foreach, only iterables are supported\.$#'
 			identifier: foreach.nonIterable
-			count: 8
+			count: 9
 			path: dclass/devups/model/Model.php
 
 		-
@@ -10773,6 +10773,12 @@ parameters:
 		-
 			message: '#^Method Model\:\:distinct\(\) has parameter \$columns with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:entityIdentifier\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/model/Model.php
 
@@ -11377,6 +11383,12 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
+			message: '#^Method Model\:\:serialise\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
 			message: '#^Method Model\:\:services\(\) has parameter \$route with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -11569,6 +11581,12 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
+			message: '#^Method Model\:\:withBatched\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
 			message: '#^Method QueryBuilder\:\:update\(\) invoked with 4 parameters, 0\-3 required\.$#'
 			identifier: arguments.count
 			count: 1
@@ -11743,34 +11761,16 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
-			message: '#^Variable \$getcurrentfile might not be defined\.$#'
-			identifier: variable.undefined
+			message: '#^Using nullsafe method call on non\-nullable type mixed\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
 			count: 1
 			path: dclass/devups/model/Model.php
 
 		-
-			message: '#^Method dclass\\devups\\model\\ModelSerializer\:\:__delete\(\) has no return type specified\.$#'
-			identifier: missingType.return
+			message: '#^Variable \$getcurrentfile might not be defined\.$#'
+			identifier: variable.undefined
 			count: 1
-			path: dclass/devups/model/ModelSerializer.php
-
-		-
-			message: '#^Method dclass\\devups\\model\\ModelSerializer\:\:__delete\(\) has parameter \$exec with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/model/ModelSerializer.php
-
-		-
-			message: '#^Method dclass\\devups\\model\\ModelSerializer\:\:__update\(\) has parameter \$defauljoin with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/devups/model/ModelSerializer.php
-
-		-
-			message: '#^Method dclass\\devups\\model\\ModelSerializer\:\:__update\(\) should return bool\|QueryBuilder but returns stdClass\.$#'
-			identifier: return.type
-			count: 1
-			path: dclass/devups/model/ModelSerializer.php
+			path: dclass/devups/model/Model.php
 
 		-
 			message: '#^Method dclass\\devups\\model\\ModelSerializer\:\:classpath\(\) has parameter \$route with no type specified\.$#'
@@ -12069,7 +12069,7 @@ parameters:
 		-
 			message: '#^Argument of an invalid type \$this\(dclass\\devups\\Core\\Dv_langCore\) supplied for foreach, only iterables are supported\.$#'
 			identifier: foreach.nonIterable
-			count: 6
+			count: 7
 			path: dclass/extends/Dv_langCore.php
 
 		-
@@ -12135,18 +12135,6 @@ parameters:
 		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:__toUpdate__get\(\) has parameter \$attribut with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: dclass/extends/Dv_langCore.php
-
-		-
-			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:__update\(\) has parameter \$defauljoin with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: dclass/extends/Dv_langCore.php
-
-		-
-			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:__update\(\) should return bool\|QueryBuilder but returns stdClass\.$#'
-			identifier: return.type
 			count: 1
 			path: dclass/extends/Dv_langCore.php
 
@@ -12303,6 +12291,12 @@ parameters:
 		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:distinct\(\) has parameter \$columns with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:entityIdentifier\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/extends/Dv_langCore.php
 
@@ -12793,6 +12787,12 @@ parameters:
 			path: dclass/extends/Dv_langCore.php
 
 		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:serialise\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:setId\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -12932,6 +12932,12 @@ parameters:
 
 		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:with\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:withBatched\(\) has parameter \$entity with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/extends/Dv_langCore.php
@@ -13083,6 +13089,12 @@ parameters:
 		-
 			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$with has no type specified\.$#'
 			identifier: missingType.property
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type mixed\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
 			count: 1
 			path: dclass/extends/Dv_langCore.php
 
@@ -13991,7 +14003,7 @@ parameters:
 			path: dclass/generator/EntityAttributeConverter.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between non\-falsy\-string\|numeric\-string and '''' will always evaluate to true\.$#'
+			message: '#^Strict comparison using \!\=\= between non\-empty\-string and '''' will always evaluate to true\.$#'
 			identifier: notIdentical.alwaysTrue
 			count: 1
 			path: dclass/generator/EntityAttributeConverter.php
@@ -23173,7 +23185,7 @@ parameters:
 		-
 			message: '#^Argument of an invalid type \$this\(devupscms\\ModuleData\\Entity\\Interval_group\) supplied for foreach, only iterables are supported\.$#'
 			identifier: foreach.nonIterable
-			count: 6
+			count: 7
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
 		-
@@ -23239,18 +23251,6 @@ parameters:
 		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:__toUpdate__get\(\) has parameter \$attribut with no type specified\.$#'
 			identifier: missingType.parameter
-			count: 1
-			path: src/devupscms/ModuleData/Entity/Interval_group.php
-
-		-
-			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:__update\(\) has parameter \$defauljoin with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupscms/ModuleData/Entity/Interval_group.php
-
-		-
-			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:__update\(\) should return bool\|QueryBuilder but returns stdClass\.$#'
-			identifier: return.type
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
@@ -23407,6 +23407,12 @@ parameters:
 		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:distinct\(\) has parameter \$columns with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:entityIdentifier\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
@@ -23867,6 +23873,12 @@ parameters:
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
 		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:serialise\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:setId\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -24006,6 +24018,12 @@ parameters:
 
 		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:with\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:withBatched\(\) has parameter \$entity with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
@@ -24157,6 +24175,12 @@ parameters:
 		-
 			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$with has no type specified\.$#'
 			identifier: missingType.property
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Using nullsafe method call on non\-nullable type mixed\. Use \-\> instead\.$#'
+			identifier: nullsafe.neverNull
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
@@ -30801,591 +30825,3 @@ parameters:
 			identifier: arguments.count
 			count: 1
 			path: src/devupsfront/ModuleUser/services.php
-
-		-
-			message: '#^Access to an undefined property devupstest\\ModuleTest\\Controller\\ProjectController\:\:\$datatable\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Call to static method classpath\(\) on an unknown class Project\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Call to static method find\(\) on an unknown class Project\.$#'
-			identifier: class.notFound
-			count: 3
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Call to static method init\(\) on an unknown class ProjectForm\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Call to static method init\(\) on an unknown class ProjectTable\.$#'
-			identifier: class.notFound
-			count: 5
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Call to static method where\(\) on an unknown class Project\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Instantiated class Project not found\.$#'
-			identifier: class.notFound
-			count: 5
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:createAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:createAction\(\) has parameter \$project_form with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:datatable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:deleteAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:deleteAction\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:deletegroupAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:deletegroupAction\(\) has parameter \$ids with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:detailView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:detailView\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:formView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:formView\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:listView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:updateAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:updateAction\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\ProjectController\:\:updateAction\(\) has parameter \$project_form with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/ProjectController.php
-
-		-
-			message: '#^Access to an undefined property devupstest\\ModuleTest\\Controller\\TodoController\:\:\$datatable\.$#'
-			identifier: property.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Call to static method classpath\(\) on an unknown class Todo\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Call to static method find\(\) on an unknown class Todo\.$#'
-			identifier: class.notFound
-			count: 3
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Call to static method init\(\) on an unknown class TodoForm\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Call to static method init\(\) on an unknown class TodoTable\.$#'
-			identifier: class.notFound
-			count: 5
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Call to static method where\(\) on an unknown class Todo\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Instantiated class Todo not found\.$#'
-			identifier: class.notFound
-			count: 5
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:createAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:createAction\(\) has parameter \$todo_form with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:datatable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:deleteAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:deleteAction\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:deletegroupAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:deletegroupAction\(\) has parameter \$ids with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:detailView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:detailView\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:formView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:formView\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:listView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:updateAction\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:updateAction\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Controller\\TodoController\:\:updateAction\(\) has parameter \$todo_form with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Controller/TodoController.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 3
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:__construct\(\) has parameter \$datatablemodel with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:__construct\(\) has parameter \$project with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:builddetailtable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:buildindextable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:init\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Parameter \$project of method devupstest\\ModuleTest\\Datatable\\ProjectTable\:\:init\(\) has invalid type Project\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/ProjectTable.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 5
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:__construct\(\) has parameter \$datatablemodel with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:__construct\(\) has parameter \$todo with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:builddetailtable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:buildindextable\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:init\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Parameter \$todo of method devupstest\\ModuleTest\\Datatable\\TodoTable\:\:init\(\) has invalid type Todo\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Datatable/TodoTable.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Project\:\:__construct\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Project.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Project\:\:getId\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Project.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Project\:\:jsonSerialize\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Project.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Todo\:\:__construct\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Todo\:\:getId\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Entity\\Todo\:\:jsonSerialize\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Parameter \$targetEntity of attribute class Doctrine\\ORM\\Mapping\\ManyToOne constructor expects class\-string\|null, string given\.$#'
-			identifier: argument.type
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Property devupstest\\ModuleTest\\Entity\\Todo\:\:\$project \(Project\) does not accept devupstest\\ModuleTest\\Entity\\Project\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Property devupstest\\ModuleTest\\Entity\\Todo\:\:\$project has unknown class Project as its type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Entity/Todo.php
-
-		-
-			message: '#^Call to an undefined static method devupstest\\ModuleTest\\Form\\ProjectForm\:\:getFormData\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:buildForm\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:init\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:init\(\) has parameter \$action with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:renderWidget\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:renderWidget\(\) has parameter \$action with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\ProjectForm\:\:renderWidget\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Parameter \$project of method devupstest\\ModuleTest\\Form\\ProjectForm\:\:init\(\) has invalid type Project\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Property devupstest\\ModuleTest\\Form\\ProjectForm\:\:\$project has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: src/devupstest/ModuleTest/Form/ProjectForm.php
-
-		-
-			message: '#^Call to an undefined static method devupstest\\ModuleTest\\Form\\TodoForm\:\:getFormData\(\)\.$#'
-			identifier: staticMethod.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Call to static method allrows\(\) on an unknown class Project\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Function t not found\.$#'
-			identifier: function.notFound
-			count: 2
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:buildForm\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:init\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:init\(\) has parameter \$action with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:renderWidget\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:renderWidget\(\) has parameter \$action with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method devupstest\\ModuleTest\\Form\\TodoForm\:\:renderWidget\(\) has parameter \$id with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Parameter \$todo of method devupstest\\ModuleTest\\Form\\TodoForm\:\:init\(\) has invalid type Todo\.$#'
-			identifier: class.notFound
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Property devupstest\\ModuleTest\\Form\\TodoForm\:\:\$todo has no type specified\.$#'
-			identifier: missingType.property
-			count: 1
-			path: src/devupstest/ModuleTest/Form/TodoForm.php
-
-		-
-			message: '#^Method ModuleTest\:\:__construct\(\) has parameter \$route with no type specified\.$#'
-			identifier: missingType.parameter
-			count: 1
-			path: src/devupstest/ModuleTest/ModuleTest.php
-
-		-
-			message: '#^Method ModuleTest\:\:helloService\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/ModuleTest.php
-
-		-
-			message: '#^Method ModuleTest\:\:layoutView\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/ModuleTest.php
-
-		-
-			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
-			identifier: whitespace.fileEnd
-			count: 1
-			path: src/devupstest/ModuleTest/Resource/views/admin/layout.blade.php
-
-		-
-			message: '#^Function script\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Resource/views/admin/layout.blade.php
-
-		-
-			message: '#^Function style\(\) has no return type specified\.$#'
-			identifier: missingType.return
-			count: 1
-			path: src/devupstest/ModuleTest/Resource/views/admin/layout.blade.php
-
-		-
-			message: '#^Method Router\:\:manageServe\(\) invoked with 0 parameters, 1 required\.$#'
-			identifier: arguments.count
-			count: 1
-			path: src/devupstest/ModuleTest/index.php
-
-		-
-			message: '#^Method Router\:\:manageServe\(\) invoked with 0 parameters, 1 required\.$#'
-			identifier: arguments.count
-			count: 1
-			path: src/devupstest/ModuleTest/services.php

@@ -5392,3 +5392,67 @@ confirme etendu uniquement par `Model`, et `grep -rn
 "parent::__delete\|ModelSerializer::__delete"` confirme qu'aucun appel
 ne redescend jusqu'a cette implementation. Supprime, commit `17505f7`.
 
+## CI cassee depuis le debut de ce chantier - corrigee 2026-12-11
+
+Decouverte tardive (jamais verifiee avant cette date) : `gh run list`
+montrait `completed failure` sur TOUS les runs CI depuis le premier
+commit de ce chantier, pour des raisons totalement independantes de
+son contenu. Chaque "N tests OK" annonce dans ce chantier (et les
+precedents) n'avait donc jamais ete confirme en environnement propre,
+seulement en local. Quatre causes empilees, chacune liee au meme
+motif : un fichier/module LOCAL (gitignore ou jamais regenere)
+reference depuis un fichier VERSIONNE qui, lui, suppose sa presence :
+
+1. `src/requires.php:26` : `require` inconditionnel de
+   `devupstest/ModuleTest/devupstest.moduletest.php` - `src/devupstest/`
+   est gitignore (`.gitignore:29`), absent sur un checkout CI propre ->
+   fatal error au bootstrap PHPUnit, avant le premier test. Rendu
+   conditionnel (`file_exists()`). Commit `6ff9ee7`.
+2. `tests/Unit/RequestNotMonitoredApiJsonTest.php` : un test pointe le
+   global `$viewdir` vers les vues admin pour forcer un rendu Blade
+   degrade, sans jamais le restaurer - invisible tant que la suite
+   complete (`composer test`, Unit+Integration+E2E dans un seul
+   process PHP) n'avait jamais tourne jusqu'au bout (bloquee par le
+   point 1) : le global fuyait vers les tests suivants du meme
+   process, faisant echouer `PasswordResetTokenTest` ("View
+   [mails.resetpassword] not found") sans rapport avec ce qu'il teste.
+   Restaure en `tearDown()`. Commit `01f341f`.
+3. `Router::manage()` redirigeait TOUJOURS une requete anonyme vers
+   `login.php` (302) avant meme d'atteindre `apidocsView()`, qui a son
+   propre garde `can('read', 'Documentation')` -> 403 - contrairement a
+   l'intention documentee (meme refus 403 que la session soit anonyme
+   ou juste sous-privilegiee). "apidocs" ajoute a l'exception
+   existante ("connexion-action"). Commit `843ce47`.
+4. `AdminScreensTest::screens()` derive ses ecrans de
+   `config/dvups_configurations.php` (versionne), qui reference encore
+   les entites `Project`/`Todo` de `src/devupstest/` (gitignore) -
+   absentes sur un checkout CI propre, faisant echouer ces 2
+   formulaires pour une raison d'environnement, jamais un vrai bug
+   d'ecran. Filtre les entites dont le dossier n'existe pas sur le
+   disque, plutot qu'un `KNOWN_BROKEN` statique (qui aurait rendu le
+   test rouge en local, ou `devupstest` existe et ces ecrans
+   fonctionnent). Commit `843ce47`.
+5. `composer phpstan` (job separe, jamais atteint avant car bloque par
+   le point 1) : `phpstan-baseline.neon` referencait aussi des chemins
+   sous `src/devupstest/` (absents en CI, memes causes que les points
+   1 et 4) et n'avait jamais ete regenere depuis les derniers ajouts de
+   ce chantier (`preloadRelations()`, `withBatched()`,
+   `identityCache*`, detecteur N+1 `Log::reportSuspiciousQueryCount()`)
+   - aucun d'eux n'avait de suppression `missingType.*` figee. Exclu
+   `src/devupstest/*` de l'analyse (`phpstan.neon.dist`, meme motif que
+   `config/constante.php` deja exclu) et regenere la baseline : aucune
+   nouvelle erreur de LOGIQUE identifiee a la lecture des diffs
+   (uniquement du style niveau 6 - types manquants - sauf 2 faux
+   positifs deja documentes dans le code : `Log.php:291`
+   `defined('__prod') && __prod` statiquement toujours faux pour
+   phpstan au moment de l'analyse bootstrap, sans rapport avec sa
+   valeur reelle a l'execution ; `Dv_langCore.php` comparaison stricte
+   toujours vraie, meme famille que le commentaire deja present sur
+   `EntityAttributeConverter.php`). Commit `843ce47`.
+
+Verifie point par point en simulant l'absence de `devupstest/` en
+local (`mv` temporaire) avant de pousser chaque commit, puis confirme
+directement sur `gh run watch` : les 3 jobs matriciels (PHP 8.3/8.4/8.5)
+passent au vert, `composer test` (428 tests locaux hors
+`proc_open`-hang Windows) et `composer phpstan` compris.
+
