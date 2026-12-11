@@ -5605,3 +5605,43 @@ meme famille de tension deja actee avec le typage dynamique du framework
 geleee, documentee ici plutot que silencieuse ; a rouvrir seulement avec un
 budget de triage dedie (comme le niveau 6 l'a eu).
 
+### LOT 5 - Couverture de tests - FAIT
+
+Objectif : un chiffre reel et reproductible, pas un seuil impose.
+
+**pcov choisi plutot que Xdebug** : aucun binaire precompile pour Windows
+au-dela de PHP 8.2 sur `windows.php.net/downloads/pecl` (verifie - freine
+donc une mesure sur ce poste de dev), alors que
+`shivammathur/setup-php@v2` fournit `pcov` nativement sur Ubuntu pour
+chaque jambe de la matrice CI. Mesure produite en CI (jambe PHP 8.3
+seulement, meme pattern que le job `phpstan` existant) plutot que sur un
+poste local, sans toucher l'installation PHP globale d'un poste de dev.
+
+Ajoute : `composer test:coverage` (`phpunit --coverage-html=coverage-html
+--coverage-text --coverage-clover=coverage.clover`, les deux rapports
+gitignores) ; etape CI dediee qui l'execute et publie `coverage-html/` en
+artefact (30 jours de retention).
+
+**Chiffre mesure (CI, run `48770386031`, 2026-12-11, PHP 8.3 + pcov
+1.0.12, 521 tests - suite complete incluant la jambe `proc-open-hang`,
+executable sans probleme sous Linux)** :
+
+| Metrique | Couverture |
+|---|---|
+| Lignes | 3.63 % (592 / 16287) |
+| Methodes | 7.06 % (119 / 1686) |
+| Classes (100% de methodes couvertes) | 0.00 % (0 / 170) |
+
+Chiffre bas mais attendu et pas alarmant en soi : ce chantier (comme les
+precedents) teste par **comportement** (tests d'integration/e2e qui
+passent par le routeur, l'ORM, le formulaire reel) plutot que par
+couverture ligne a ligne systematique de chaque module fourni
+(`src/devupscms`, `src/devupsfront`...) - `dclass/` (le coeur) est
+nettement mieux couvert que la moyenne globale (visible module par module
+dans le rapport HTML, ex. `Dvups_action` 81%, `ReportingmodelForm` 98%,
+contre `Tree_item` 3% ou `Status` 3%, des entites peu testees
+directement). Pas de seuil fixe dans ce chantier - juste la mesure, a
+regenerer (`composer test:coverage` localement avec pcov/Xdebug installe,
+ou lire l'artefact `coverage-html` du prochain run CI) avant de decider
+si un seuil a un jour du sens.
+

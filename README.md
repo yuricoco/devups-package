@@ -224,6 +224,13 @@ La suite e2e ouvre chaque écran liste et chaque formulaire du back-office pour
 toutes les entités déclarées : les écrans connus comme cassés sont listés dans
 `tests/E2E/AdminScreensTest.php` (`KNOWN_BROKEN`) et signalés comme incomplets.
 
+**Couverture** : `composer test:coverage` (nécessite l'extension `pcov` ou
+`xdebug`) régénère `coverage-html/` et `coverage.clover` (non versionnés).
+Mesurée en CI (PHP 8.3 + pcov, publiée en artefact du job `tests`) : **3,6 %
+des lignes** (592/16287), 7,1 % des méthodes - voir `TODO.md` (Chantier
+v8.2, LOT 5) pour le détail par module et pourquoi ce chiffre n'est pas un
+seuil à atteindre.
+
 ## Droits
 
 Chaque entité declare ses actions (`create`, `read`, `update`, `delete`, `export`,
