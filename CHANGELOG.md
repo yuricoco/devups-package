@@ -2,6 +2,55 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
+## [8.0.2] - 2026-12-11 - audit hydratation ORM (Tchutte/DBAL)
+
+Issu du Chantier v8.1 (branche `release/v8.0`), déclenché par
+l'investigation d'un bug N+1. Détail complet dans `TODO.md`, section
+"Chantier v8.1 (audit hydratation Tchutte/DBAL)".
+
+### Performance et fiabilité (ORM)
+
+- Un seul chemin d'hydratation désormais : `orm()`/`djoin()`/
+  `__findOne()`/`inarray4()` (code mort, deux chemins qui divergeaient
+  silencieusement) supprimés - `Model::__show()` passe par
+  `__findOneRow()`/`dbrow()`, le même chemin que `find()`.
+- Connexion PDO partagée : retrait d'un `finally { $this->link = null; }`
+  illusoire qui cassait sa réutilisation sous appel imbriqué sans
+  jamais réellement fermer la connexion.
+- **Batching `with()`** : une seule requête `whereIn()` au lieu d'une
+  par ligne pour toute relation chargée en masse sur une collection -
+  mesure concrète : 100 lignes partageant une relation, 101 requêtes
+  avant, 2 après. `withBatched()` ajoutée en complément pour la forme
+  à callback (`with(..., function(){})`, qui reste du N+1 par choix de
+  conception tant qu'elle n'y est pas migrée).
+- Détecteur N+1 non bloquant (dev/test uniquement) : `DBAL::queryCount()`
+  + `Log::reportSuspiciousQueryCount()`.
+- Identifiant d'entité centralisé (`ModelTrait::entityIdentifier()`/
+  `getIdentifyKey()`), branché dans `find`/`update`/`delete`/`getId`/
+  `setId`/`Datatable` - fin des `.id` en dur.
+- Cache d'identité par cycle sur `find()` (toujours cloné, jamais la
+  référence partagée).
+- Support clé composite (readiness, zéro entité composite en
+  production aujourd'hui) : `getId()`/`setId()` généralisés,
+  `Datatable::getSingleRowRest()` composite-safe.
+- Nettoyage de code mort : `ModelTrait::__update()`,
+  `ModelSerializer::__update()` et `ModelSerializer::__delete()`
+  supprimés (masqués en permanence par leurs équivalents sur `Model`).
+
+### Corrections CI
+
+- `apidocs` anonyme : 403 au lieu d'un 302 inattendu ; écrans
+  `devupstest/` absents filtrés en CI.
+- `phpstan` : exclut `src/devupstest/` (module optionnel) de
+  l'analyse, baseline régénérée.
+- `require()` conditionnel du module `devupstest` au bootstrap.
+
+### Limite documentée, pas corrigée
+
+- `Datatable::addFilterParam()` suppose un id scalaire unique - casse
+  silencieusement sur une entité à clé composite (documenté dans le
+  docblock de la méthode).
+
 ## [8.0.1] - 2026-12-07 - corrections et outillage post-chantier
 
 ### Corrections
