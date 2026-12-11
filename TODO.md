@@ -5645,3 +5645,136 @@ regenerer (`composer test:coverage` localement avec pcov/Xdebug installe,
 ou lire l'artefact `coverage-html` du prochain run CI) avant de decider
 si un seuil a un jour du sens.
 
+### LOT 6 - Audit securite HTTP/Auth - FAIT (2 corrige, le reste documente)
+
+Contrairement au Chantier v8.1 (ORM/Tchutte), cible ici la couche
+HTTP/Auth : injection SQL residuelle HORS ORM, CSRF, deserialisation,
+gestion de session. Meme format que l'audit ORM precedent : fichier/ligne,
+gravite, correctif propose ; corrige seulement le clair et a faible
+risque de regression, documente le reste.
+
+**Corrige** :
+
+1. **Fixation de session au login admin (CRITIQUE)**
+   (`src/devups/ModuleAdmin/Controller/Dvups_adminController.php`,
+   `connexionAction()` et `restartsessionAction()` via le cookie "remember
+   me") : ni l'un ni l'autre n'appelait `session_regenerate_id()` apres
+   authentification - le `PHPSESSID` pre-connexion restait valide et
+   devenait authentifie, le scenario classique de fixation de session
+   (cookie pose par un attaquant avant que la victime se connecte, par
+   exemple via un sous-domaine complice ou une reponse HTTP qu'il
+   controle). `session_regenerate_id(true)` ajoute aux deux endroits,
+   juste avant `$_SESSION[ADMIN] = serialize($admin)`. Test ajoute avant
+   le correctif (`tests/E2E/AdminSessionFixationTest.php`), echoue en
+   confirmant l'identite PHPSESSID avant/apres connexion, passe apres.
+2. **Cookie PHPSESSID sans HttpOnly/SameSite explicites (MOYENNE)**
+   (`header.php` ET `admin/header.php` - **deux bootstraps distincts**,
+   verifie que `admin/index.php`/`services.php` passent par le second,
+   pas par le premier) : `session_start()` appele sans aucun parametre,
+   contrairement a TOUS les autres cookies applicatifs (`ADMIN`,
+   "remember me") qui passent par `Util::setcookie()` et forcent deja
+   HttpOnly/SameSite=Lax/Secure-si-HTTPS (ETAPE K.3). PHPSESSID dependait
+   donc entierement des valeurs par defaut de php.ini de l'hebergeur -
+   beaucoup les laissent vides (HttpOnly absent : vol par XSS possible ;
+   SameSite absent : expose a des scenarios CSRF que Lax neutralise).
+   `session_set_cookie_params()` ajoute avant chaque `session_start()`
+   (meme politique que `Util::isHttps()`, duplique a la main - `Util`
+   n'est pas encore autoloadable a cet endroit, `vendor/autoload.php`
+   n'etant charge que par `config/dependanceInjection.php`, requis plus
+   bas dans les deux fichiers). Test ajoute avant le correctif
+   (`tests/E2E/SessionCookieHardeningTest.php`).
+
+Suite complete relancee apres les deux correctifs (`composer
+test:windows`) : 430 tests, aucune regression.
+
+**Documente, PAS corrige (trop risque ou trop gros pour ce lot)** :
+
+3. **Aucune protection CSRF reelle sur le back-office (ELEVEE, le
+   constat le plus important de cet audit)**. La seule chose qui porte
+   le nom "CSRF" dans tout le depot est la constante `CSRFTOKEN`
+   (`config/constante.example.php:73`, `= __project_id . '_csrf_token'`)
+   et son unique utilisation, `Dvups_adminController.php:149`
+   (`$_SESSION[CSRFTOKEN] = serialize($admin);`, juste apres la ligne
+   126 identique sous la cle `ADMIN`) : **ce n'est pas un jeton CSRF**,
+   c'est une deuxieme copie redondante des donnees admin stockee sous une
+   cle nommee par erreur - `grep -rn "CSRFTOKEN"` confirme qu'elle n'est
+   JAMAIS relue ni validee nulle part. Le routeur (`Router::runServe()`,
+   `dclass/devups/Http/Router.php:359`) et `admin/services.php` ne
+   verifient qu'une session active (`$_SESSION[ADMIN]`), jamais un jeton
+   par formulaire : un POST declenche depuis un site tiers, avec les
+   cookies de session envoyes automatiquement par le navigateur (SameSite
+   -Lax les bloque pour un POST cross-site simple, mais pas pour une
+   navigation top-level ou un lien/formulaire GET-vers-POST malveillant
+   suivant certains schemas), peut modifier une donnee comme un
+   utilisateur deja connecte le ferait. **Pas corrige ici** : un vrai
+   jeton CSRF "synchroniseur" (genere a l'affichage du formulaire,
+   verifie a la soumission) touche CHAQUE formulaire du back-office et
+   son middleware de garde - risque de regression bien au-dela d'un
+   "correctif clair et a faible risque" pour ce lot, exactement comme le
+   LOT 2 (portabilite SGBD) plus haut. A ouvrir en chantier dedie :
+   (a) generer le jeton a la connexion (le bon usage, cette fois, de la
+   constante `CSRFTOKEN` qui existe deja) ; (b) l'injecter dans chaque
+   `<form>` du back-office (templates Blade) ; (c) le verifier dans
+   `Request::Controller()` (point de passage commun deja identifie pour
+   `can()`, voir section Droits du README) pour toute methode
+   HTTP autre que GET ; (d) couvrir par un test e2e qui verifie le rejet
+   d'un POST sans jeton ou avec un jeton errone AVANT tout changement de
+   comportement reel.
+4. **`extract($_POST)` dans `connexionAction()` (FAIBLE, aujourd'hui sans
+   impact verifie)** (`Dvups_adminController.php:102`) : injecte TOUTES
+   les cles du corps POST comme variables locales - pattern generalement
+   dangereux (ecrasement de variable), mais verifie SANS IMPACT reel ici
+   : toutes les variables utilisees plus loin dans la meme fonction
+   (`$admin`, `$ipLimiter`, `$loginLimiter`) sont (re)affectees APRES
+   cet `extract()`, donc jamais ecrasees par lui ; seule `$remember_me`
+   (ligne 136, `isset($remember_me)`) est intentionnellement lue depuis
+   le POST par ce mecanisme (case a cocher "se souvenir de moi"), sans
+   consequence d'autorisation. Documente plutot que corrige : un
+   `$remember_me = $_POST['remember_me'] ?? null;` explicite serait plus
+   sur dans l'absolu (protege un futur refactor qui changerait l'ordre),
+   mais le remplacer ici sans un besoin reel aurait ete un changement
+   hors perimetre de cet audit (aucune faille demontree aujourd'hui).
+5. **CORS `Origin: null` reflete avec `Access-Control-Allow-Credentials:
+   true` (FAIBLE)** (`Router::runServe()`,
+   `dclass/devups/Http/Router.php:365-368`) :
+   `in_array($origin, $allowed_origins) || $origin == 'null'` autorise
+   explicitement l'origine litterale `"null"` (envoyee par les navigateurs
+   pour une requete depuis une sandbox `iframe`, un fichier local
+   `file://`, ou certaines redirections cross-origin) et repond alors
+   `Access-Control-Allow-Origin: *` cumule avec
+   `Access-Control-Allow-Credentials: true`. Risque limite en pratique
+   (la specification Fetch interdit aux navigateurs d'honorer des
+   credentials avec `ACAO: *`, cette combinaison est donc normalement
+   rejetee cote client par tout navigateur a jour), mais une
+   configuration CORS qui accepte explicitement `null` reste un signal
+   d'audit classique a corriger par hygiene : retirer la branche
+   `$origin == 'null'` plutot que la traiter comme une origine valide.
+   Pas corrige ici par prudence (cette route sert l'API front JWT reelle,
+   CORS mal resserre casserait un client legitime sans suite de tests
+   e2e qui couvre explicitement ce header) - a verifier avec le ou les
+   clients front reels avant de resserrer.
+6. **`unserialize($_SESSION[...])` sur `ADMIN`/`USER`/`USERLOCATION`
+   (TRES FAIBLE)** (`dvups_functions.php:168`, `UserCore.php:288`,
+   `Util.php:51`) : deserialisation d'objets PHP depuis la session -
+   pattern a risque (injection d'objet PHP) seulement si la source est
+   controlable par l'attaquant. Ici la source est le stockage de session
+   cote serveur, ecrit par l'application elle-meme avec des donnees
+   qu'elle a deja authentifiees (symetrique a `serialize()` plus haut
+   dans le meme fichier) - pas de chemin d'attaque identifie sans une
+   autre faille (fixation de session, deja corrigee ci-dessus ; ou
+   compromission du stockage de session lui-meme, hors perimetre d'un
+   audit applicatif). Note pour memoire plutot que correctif : si
+   `Model`/`Dvups_admin` ou une classe serialisee en session acquiert un
+   jour une methode magique `__wakeup()`/`__destruct()` avec un effet de
+   bord, revisiter ce point.
+
+**Hors perimetre, verifie sans trouvaille** : injection SQL hors ORM
+(`DvtranslateInspector.php` construit du SQL brut avec des noms de table
+interpoles, mais `class_exists($entityClass)` borne strictement
+`$entityClass` a une classe PHP reellement chargee avant toute
+interpolation - jamais une chaine arbitraire venant d'une requete HTTP ;
+seul appelant verifie : `Model.php:361`, interne, jamais expose) ; brute
+-force login (deja traite par le Chantier v7.1, ETAPE L - `RateLimiter`
+par compte ET par IP, verifie toujours actif) ; mot de passe en clair
+(deja `password_hash()`/`password_verify()` depuis l'ETAPE K).
+
