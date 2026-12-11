@@ -252,7 +252,6 @@ class DBAL extends Database
      * persiste les entités issue d'un attribut en relation de n:n
      *
      * @param integer $id l'id de l'entité proprietère de la relation
-     * @return
      */
     private function manyToManyAdd($id, $update = false, $change_collection = [])
     {

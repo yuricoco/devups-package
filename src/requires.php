@@ -23,5 +23,11 @@ require 'devupscms/ModuleLocation/devupscms.modulelocation.php';
 
 require 'devupsfront/ModuleUser/devupsfront.moduleuser.php';
 
-if (file_exists(__DIR__ . '/devupstest/ModuleTest/devupstest.moduletest.php'))
-    require 'devupstest/ModuleTest/devupstest.moduletest.php';
+// ETAPE 8.14 (v8.1) : chemin en variable (pas un require() litteral) -
+// src/devupstest/ est gitignore, absent en CI (voir
+// phpstan.neon.dist/excludePaths) ; un require() litteral vers un
+// chemin absent est lui-meme signale par phpstan (require.fileNotFound)
+// que la garde file_exists() le protege a l'execution ou non.
+$devupstest_module = __DIR__ . '/devupstest/ModuleTest/devupstest.moduletest.php';
+if (file_exists($devupstest_module))
+    require $devupstest_module;

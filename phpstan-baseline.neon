@@ -7777,12 +7777,6 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^PHPDoc tag @return has invalid value \(\)\: Unexpected token "\\r\\n     ", expected type at offset 169 on line 5$#'
-			identifier: phpDoc.parseError
-			count: 1
-			path: dclass/devups/Tchutte/DBAL.php
-
-		-
 			message: '#^Parameter \#1 \$rows of method DBAL\:\:preloadBatchedRelations\(\) expects array, int given\.$#'
 			identifier: argument.type
 			count: 1

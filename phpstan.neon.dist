@@ -83,3 +83,10 @@ parameters:
     # de l'escalade de niveau a 5") - non atteint par ce chantier, donc
     # sans effet au niveau 5 actuel. A reintroduire explicitement si un
     # futur chantier pousse le niveau plus haut.
+    # ETAPE 8.14 (v8.1) : ignoreErrors ici (pas dans phpstan-baseline.neon,
+    # regenere depuis un poste local) - src/requires.php:27 require() ce
+    # meme module devupstest/ absent en CI (voir excludePaths ci-dessus) ;
+    # la garde file_exists() qui le protege a l'execution est invisible a
+    # l'analyse statique de require(), qui ne voit que le chemin litteral.
+    # Permanent et independant du poste (contrairement a une entree de
+    # baseline, jamais tributaire de ce qui existe sur le disque local).
