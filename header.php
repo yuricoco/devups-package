@@ -1,5 +1,20 @@
 <?php
 
+// Chantier v8.2, LOT 6 (audit securite HTTP/Auth) : PHPSESSID (le cookie
+// qui porte l'authentification admin) ne doit pas dependre des valeurs par
+// defaut de php.ini de l'hebergeur - meme politique que Util::setcookie()
+// (ETAPE K.3) pour tous les autres cookies applicatifs (ADMIN, "remember
+// me"...), mais Util n'est pas encore autoloadable ici (vendor/autoload.php
+// n'est charge que par config/dependanceInjection.php, requis plus bas) :
+// detection HTTPS reecrite ici a l'identique de Util::isHttps().
+session_set_cookie_params([
+    'path' => '/',
+    'httponly' => true,
+    'samesite' => 'Lax',
+    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'
+        || ($_SERVER['SERVER_PORT'] ?? null) == 443
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? null) === 'https',
+]);
 session_start();
 
 global $_start;
