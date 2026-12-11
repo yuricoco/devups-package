@@ -64,14 +64,14 @@ return array (
       ),
     ),
   ),
-  'ModuleLang' =>
+  'ModuleLang' => 
   array (
     'name' => 'ModuleLang',
     'label' => 'Langues',
     'icon' => 'fas fa-language',
     'entities' => 
     array (
-      0 =>
+      0 => 
       array (
         'path' => 'devups/ModuleLang/',
         'module' => 'ModuleLang',
@@ -82,7 +82,7 @@ return array (
       ),
     ),
   ),
-  'ModuleLog' =>
+  'ModuleLog' => 
   array (
     'name' => 'ModuleLog',
     'label' => 'Journal',
@@ -107,16 +107,7 @@ return array (
     'icon' => 'fas fa-file-alt',
     'entities' => 
     array (
-      0 =>
-      array (
-        'path' => 'devupscms/ModuleCms/',
-        'module' => 'ModuleCms',
-        'name' => 'Cmscontent',
-        'label' => 'Cmscontent',
-        'namespace' => 'devupscms\\ModuleCms\\Entity\\',
-        'component' => 'devupscms',
-      ),
-      1 =>
+      0 => 
       array (
         'path' => 'devupscms/ModuleCms/',
         'module' => 'ModuleCms',
@@ -125,7 +116,16 @@ return array (
         'namespace' => 'devupscms\\ModuleCms\\Entity\\',
         'component' => 'devupscms',
       ),
-      2 =>
+      1 => 
+      array (
+        'path' => 'devupscms/ModuleCms/',
+        'module' => 'ModuleCms',
+        'name' => 'Cmscontent',
+        'label' => 'Cmscontent',
+        'namespace' => 'devupscms\\ModuleCms\\Entity\\',
+        'component' => 'devupscms',
+      ),
+      2 => 
       array (
         'path' => 'devupscms/ModuleCms/',
         'module' => 'ModuleCms',
@@ -163,14 +163,14 @@ return array (
       ),
     ),
   ),
-  'ModuleLocation' =>
+  'ModuleLocation' => 
   array (
     'name' => 'ModuleLocation',
     'label' => 'Localisation',
     'icon' => 'fas fa-map-marker-alt',
-    'entities' =>
+    'entities' => 
     array (
-      0 =>
+      0 => 
       array (
         'path' => 'devupscms/ModuleLocation/',
         'module' => 'ModuleLocation',
@@ -197,7 +197,7 @@ return array (
         'namespace' => 'devupscms\\ModuleNotification\\Entity\\',
         'component' => 'devupscms',
       ),
-      2 =>
+      1 => 
       array (
         'path' => 'devupscms/ModuleNotification/',
         'module' => 'ModuleNotification',
@@ -331,6 +331,33 @@ return array (
         'label' => 'Oauth_client',
         'namespace' => 'devupsfront\\ModuleUser\\Entity\\',
         'component' => 'devupsfront',
+      ),
+    ),
+  ),
+  'ModuleTest' => 
+  array (
+    'name' => 'ModuleTest',
+    'label' => 'Module Test',
+    'icon' => 'fas fa-fw fa-cog',
+    'entities' => 
+    array (
+      0 => 
+      array (
+        'path' => 'devupstest/ModuleTest/',
+        'module' => 'ModuleTest',
+        'name' => 'Project',
+        'label' => 'Project',
+        'namespace' => 'devupstest\\ModuleTest\\Entity\\',
+        'component' => 'devupstest',
+      ),
+      1 => 
+      array (
+        'path' => 'devupstest/ModuleTest/',
+        'module' => 'ModuleTest',
+        'name' => 'Todo',
+        'label' => 'Todo',
+        'namespace' => 'devupstest\\ModuleTest\\Entity\\',
+        'component' => 'devupstest',
       ),
     ),
   ),

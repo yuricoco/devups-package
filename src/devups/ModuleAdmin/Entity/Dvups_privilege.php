@@ -1,28 +1,34 @@
 <?php
+
+namespace devups\ModuleAdmin\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
         // user \dclass\devups\model\Model;
-    /**
-     * @Entity @Table(name="dvups_privilege")
-     * */
-    class Dvups_privilege extends Model implements JsonSerializable{
+#[ORM\Entity]
+    #[ORM\Table(name: "dvups_privilege")]
+    class Dvups_privilege extends \Model implements \JsonSerializable{
 
         /**
-         * @Id @GeneratedValue @Column(type="integer")
          * @var int
-         * */
+         */
+        #[ORM\Id]
+        #[ORM\GeneratedValue]
+        #[ORM\Column(type: "integer")]
         protected $id; 
         
         /**
-         * @ManyToOne(targetEntity="\Dvups_role")
-         * @JoinColumn(onDelete="cascade")
          * @var \Dvups_role
          */
+        #[ORM\ManyToOne(targetEntity: "\Dvups_role")]
+        #[ORM\JoinColumn(onDelete: "cascade")]
         public $dvups_role;
 
         /**
-         * @ManyToOne(targetEntity="\Dvups_action")
-         * @JoinColumn(onDelete="cascade")
          * @var \Dvups_action
          */
+        #[ORM\ManyToOne(targetEntity: "\Dvups_action")]
+        #[ORM\JoinColumn(onDelete: "cascade")]
         public $dvups_action;
 
 
@@ -47,5 +53,8 @@
                     ... $this->dvserialised,
                 ];
         }
-        
+
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Dvups_privilege::class, 'Dvups_privilege');

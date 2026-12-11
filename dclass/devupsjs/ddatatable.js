@@ -120,19 +120,25 @@ var ddatatable = {
 
             if (!confirm('Voulez-vous Supprimer les éléments selectionnés?')) return false;
             model.addLoader($(el))
-            $.get(ddatatable.baseurl + "?path=" + entity + ".deletegroup&ids=" + ids.join(),
-                (response) => {
+            // ETAPE 7.x : "?path=" + entity + ".deletegroup" est l'ancien
+            // formalisme (Router::manageServe() ne lit plus cette query
+            // string pour resoudre l'action, seul le CHEMIN compte
+            // desormais) - remplace par Drequest.adminApi(), le meme appel
+            // que model._delete()/_edit()/_new() (/admin/api/{entity}/
+            // {action}), le seul qui soit effectivement route aujourd'hui.
+            Drequest.adminApi(entity + "/deletegroup")
+                .param({ids: ids.join()})
+                .get((response) => {
                     model.removeLoader();
                     console.log(response);
                     $.each($trs, function (i, tr) {
                         tr.remove();
                     })
                     thisclass.uncheckall();
-                }, 'json').fail(function (resultat, statut, erreur) {
+                }).fail(function (resultat, statut, erreur) {
                 console.log(statut, erreur);
-                //$("#" + model.entity + "modal").modal("show");
                 databinding.bindmodal(resultat.responseText);
-            });//, 'json'
+            });
         });
     },
     groupaction: function (callback) {

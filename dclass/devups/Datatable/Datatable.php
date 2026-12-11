@@ -79,7 +79,7 @@ class Datatable extends Lazyloading
             $this->entity = $entity;
             $global_config = require ROOT.'config/dvups_configurations.php';
 //            dv_dump(get_class($this->entity), $global_config);
-            $dentity = $global_config["".get_class($this->entity)];
+            $dentity = $global_config["" . \Model::shortClassName($this->entity)];
             $this->class = strtolower($dentity['name']);
 //            $this->class = strtolower(get_class($this->entity));
 
@@ -352,6 +352,89 @@ class Datatable extends Lazyloading
 
     }
 
+    /**
+     * ETAPE 5.2 (v8.0) : eager-join implicite pour les colonnes datatable
+     * sur une relation manyToOne (notation pointee 'relation.field'), pour
+     * eviter que l'objet relation reste un "stub" (seul id hydrate) a
+     * l'affichage. Aucune jointure SQL supplementaire : QueryBuilder joint
+     * deja toutes les relations manyToOne par defaut (initdefaultjoin()),
+     * with() ne fait qu'ajouter des colonnes au SELECT existant.
+     *
+     * Reprend la meme priorite et le meme parsing que l'affichage
+     * (tablebodybuilder()/getTableEntityBody()) : get > value > cle directe,
+     * en excluant les notations speciales (src:, Collection::entity.field)
+     * qui ne correspondent pas a une simple relation manyToOne.
+     */
+    private function deriveImplicitRelationWith()
+    {
+        if (!$this->qbcustom)
+            return;
+
+        $groupedfields = [];
+
+        foreach ($this->datatablemodel as $attrib => $valuetd) {
+
+            if (!is_array($valuetd) || isset($valuetd['sql']) || isset($valuetd['get']))
+                continue;
+
+            if (isset($valuetd['value'])) {
+                if (is_callable($valuetd['value']))
+                    continue;
+                $path = $valuetd['value'];
+            } else {
+                $path = $attrib;
+            }
+
+            $path = explode("|", $path)[0];
+            $join = explode(".", $path);
+
+            if (!isset($join[1]))
+                continue;
+
+            if (strpos($join[0], "::") !== false || strpos($join[0], ":") !== false)
+                continue;
+
+            // ETAPE 5.2 (v8.0) : un champ traduit (dvtranslate) n'est pas
+            // une colonne SQL directe sur la table de la relation (il vit
+            // dans <table>_lang, assemble par GROUP_CONCAT) - with() y
+            // produirait "Unknown column". On ne derive que pour les
+            // champs qui ne sont PAS dans dvtranslated_columns de la classe
+            // relation (resolue via le meme nom que l'appel getX() existant,
+            // insensible a la casse comme toute classe PHP).
+            if ($this->isTranslatedRelationColumn($join[0], $join[1]))
+                continue;
+
+            // la jointure par defaut (initdefaultjoin()) utilise le nom de
+            // table (classe en minuscule) comme alias - 'Tree_item.name'
+            // (casse respectee pour l'appel getTree_item()) doit donc
+            // devenir 'tree_item' pour matcher l'alias SQL reel, sinon
+            // "Unknown column" (1054).
+            $relation = strtolower($join[0]);
+            $groupedfields[$relation][] = $join[1];
+        }
+
+        foreach ($groupedfields as $relation => $fields) {
+            $existing = $this->qbcustom->_with[$relation] ?? [];
+            if (!is_array($existing))
+                continue;
+            $this->qbcustom->with($relation, array_values(array_unique(array_merge($existing, $fields))));
+        }
+    }
+
+    private function isTranslatedRelationColumn($relationclass, $field)
+    {
+        if (!class_exists($relationclass))
+            return false;
+
+        try {
+            $instance = new $relationclass();
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        return isset($instance->dvtranslated_columns) && in_array($field, $instance->dvtranslated_columns, true);
+    }
+
     public function render()
     {
 
@@ -360,6 +443,8 @@ class Datatable extends Lazyloading
                 $this->qbcustom->addColumn("".$value['sql'] . "", $key);
             }
         }
+
+        $this->deriveImplicitRelationWith();
 
         $this->lazyloading($this->entity, $this->qbcustom, $this->order_by, $this->id_lang);
 
@@ -446,10 +531,22 @@ EOF;
                 </div>';
     }
 
+    /**
+     * ETAPE 8.11 (v8.1) : limite connue, non corrigee - si $param est une
+     * entite a cle composite (voir ModelTrait::entityIdentifier()),
+     * $param->getId() renvoie un tableau colonne => valeur (cf.
+     * Model::getId()) et non un scalaire : la cle de filtre construite ici
+     * ("<class>.id:eq" => tableau) ne correspond a aucune colonne SQL
+     * reelle et le filtre echoue silencieusement (aucune ligne filtree,
+     * pas d'erreur). Filtrer un Datatable PAR une entite a cle composite
+     * n'est donc pas supporte - aucun besoin concret aujourd'hui (zero
+     * entite composite en production), documente pour que ca ne surprenne
+     * pas un futur appelant plutot que corrige a l'aveugle.
+     */
     public function addFilterParam($param, $value = null)
     {
         if (is_object($param))
-            $this->filterParam[strtolower(get_class($param)) . ".id:eq"] = $param->getId();
+            $this->filterParam[strtolower(\Model::shortClassName($param)) . ".id:eq"] = $param->getId();
         elseif (is_array($param)) {
             foreach ($param as $key => $value)
                 $this->filterParam[$key] = $value;
@@ -631,15 +728,24 @@ EOF;
             // fallback deja ecrit juste en dessous.
             if (!$this->qbcustom)
                 throw new \RuntimeException('qbcustom non initialise');
-            $this->entity = $this->qbcustom->where("this.id", $entity->id)->first();
+            // ETAPE 8.9 (v8.1) : entityIdentifier() (ModelTrait.php) plutot
+            // que "this.id"/$entity->id en dur - couvre aussi une cle
+            // composite (ex. Project_member), sans rien changer pour le cas
+            // actuel (une seule colonne "id" sur toute entite existante,
+            // where() avec une seule paire reste equivalent a l'ancien
+            // appel).
+            $identifier = $entity->entityIdentifier();
+            $this->entity = count($identifier) === 1
+                ? $this->qbcustom->where("this.id", $entity->id)->first()
+                : $this->qbcustom->where($identifier)->first();
         }catch(\Throwable $e){
             $this->entity = $entity;
         }
 
-        $this->class = get_class($entity);
+        $this->class = \Model::shortClassName($entity);
         $this->listentity = [$this->entity];
         if ($this->template) {
-            $this->classname = strtolower(get_class($entity));
+            $this->classname = strtolower(\Model::shortClassName($entity));
             return $this->buildCustomView( $this->entity);
         }
 
@@ -712,9 +818,6 @@ EOF;
         header("Content-Type: application/vnd.ms-excel; charset=UTF-8");
         header("Content-Disposition: attachment; filename=\"$fileName\"");
 
-        \Response::$header = 'application/vnd.ms-excel';
-        // \Response::$header = 'application/vnd.ms-excel';
-        // \Response::$header = 'application/vnd.ms-excel';
 // Render excel data avec encodage UTF-16LE (BOM) pour une lecture parfaite des accents et tabulations sous MS Excel
         echo chr(255).chr(254).mb_convert_encoding($dataexport, 'UTF-16LE', 'UTF-8');
 
@@ -732,6 +835,8 @@ EOF;
                 $this->qbcustom->addColumn("".$value['sql'] . "", $key);
             }
         }
+
+        $this->deriveImplicitRelationWith();
 
         $this->lazyloading($this->entity, $this->qbcustom, $this->order_by, $this->id_lang);
 
@@ -766,7 +871,7 @@ EOF;
         if ($this->template) {
             $column = null;
             $view = "";
-            $this->classname = strtolower(get_class($this->entity));
+            $this->classname = strtolower(\Model::shortClassName($this->entity));
             foreach ($this->listentity as $i => $entity) {
                 $view .= $this->buildCustomView($entity);
                 if (!$column) {

@@ -16,6 +16,15 @@ abstract class DatabaseTestCase extends TestCase
         if (getenv('DEVUPS_TEST_SKIP_DB') === '1')
             $this->markTestSkipped('DEVUPS_TEST_SKIP_DB=1');
         \Model::beginTransaction();
+
+        // ETAPE 8.7 (v8.1) : DBAL::$identityCache/$queryCount sont des
+        // statiques partagees par tout le processus PHP - sans ce reset, un
+        // test pourrait lire l'entree de cache ou le compteur laisse par le
+        // test precedent dans la MEME execution phpunit (chaque test tourne
+        // dans sa propre transaction annulee, mais pas dans son propre
+        // processus PHP).
+        \DBAL::resetIdentityCache();
+        \DBAL::resetQueryCount();
     }
 
     protected function tearDown(): void

@@ -14,7 +14,7 @@ trait ModelTrait
     public $dvpersistence = [];
     public $dvserialised = [];
     protected $with = [];
-    private static $dvkeys = ["dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns",];
+    private static $dvkeys = ["dv_collection", "with", "dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns",];
 
     public $dv_collection = [];
 
@@ -42,6 +42,15 @@ trait ModelTrait
         return $data + $this->dvserialised;
     }
 
+    public function serialise(){
+        $data =[];
+        foreach ($this as $key => $value) {
+            if(!in_array($key, self::$dvkeys))
+                $data[$key] = $value;
+        }
+        return $data;
+    }
+    
     public function __get($attribut)
     {
         if (!property_exists($this, $attribut)) {
@@ -564,6 +573,18 @@ trait ModelTrait
     public static function find($id, $id_lang = null, $qb = null)
     {
         $classname = get_called_class();
+
+        // ETAPE 8.7 (v8.1) : cache d'identite (DBAL::identityCacheGet/Put) -
+        // uniquement pour le cas simple (pas de $qb fourni par l'appelant,
+        // qui pourrait porter des _with()/jointures que le cache ne connait
+        // pas, et pas un $id tableau - bulk/composite, hors perimetre ici).
+        $useCache = !$qb && !is_array($id);
+        if ($useCache) {
+            $cached = DBAL::identityCacheGet($classname, $id, $id_lang);
+            if ($cached !== null)
+                return $cached;
+        }
+
         $reflection = new ReflectionClass(get_called_class());
         $entity = $reflection->newInstance();
 
@@ -581,8 +602,13 @@ trait ModelTrait
         } else
             $entity->setId($id);
 
-        return $qb->select()->where("this.id", "=", $id)
+        $instance = $qb->select()->where("this.id", "=", $id)
             ->getInstance();
+
+        if ($useCache && $instance && $instance->getId())
+            DBAL::identityCachePut($classname, $id, $id_lang, $instance);
+
+        return $instance;
     }
 
     /**
@@ -670,7 +696,7 @@ trait ModelTrait
     public static function update($arrayvalues, $primarykey, $where = "", $classname = "")
     {
         if (!$classname)
-            $classname = get_called_class();
+            $classname = \Model::shortClassName(get_called_class());
 
         foreach ($primarykey as $key => $value) {
             $where .= " AND $key = $value ";
@@ -678,28 +704,6 @@ trait ModelTrait
 
         return DBAL::_updateDbal($classname, $arrayvalues, $where);
     }
-
-    /**
-     * update a part or an entire entity
-     * @example http://easyprod.spacekola.com description
-     * @param Mixed $arrayvalues
-     * @param Mixed $seton
-     * @param Mixed $case
-     * @return boolean | \QueryBuilder
-     */
-    public function __update($arrayvalues = null, $seton = null, $case = null, $defauljoin = true)
-    {
-        $dbal = new DBAL();
-        DBAL::$id_lang_static = $this->dvid_lang;
-        if (!$arrayvalues) {
-            return $dbal->updateDbal($this);
-        } else {
-            //            QueryBuilder::$debug = true;
-            $qb = new QueryBuilder($this, false);
-            return $qb->whereId($qb->identifier)->update($arrayvalues, $seton, $case);
-        }
-    }
-
 
     /**
      * return the entity
@@ -907,6 +911,16 @@ trait ModelTrait
     }
 
     /**
+     * @param $entity
+     * @param callable $resolver fn(array $ids): array [id => valeur]
+     * @return QueryBuilder
+     */
+    public static function withBatched($entity, callable $resolver)
+    {
+        return self::select()->withBatched($entity, $resolver);
+    }
+
+    /**
      * @param $classname
      * @param $alias
      * @param $constraint
@@ -1024,7 +1038,7 @@ trait ModelTrait
         if (!$this->getId())
             return [];
 
-        $thisclass = get_class($this);
+        $thisclass = \Model::shortClassName($this);
         $entityTable = $collection;
         $entity_id = "id";
 
@@ -1165,6 +1179,38 @@ trait ModelTrait
         return array_combine($metadata->identifier, $metadata->identifier);
     }
 
+    /**
+     * ETAPE 8.6 (v8.1) : helper partage - colonne(s) => valeur(s) courante(s)
+     * identifiant CETTE instance, construit sur getIdentifyKey() (les noms
+     * de colonnes, deja agnostiques au simple/composite via
+     * $metadata->identifier). Point unique vise par findByIdDbal(),
+     * deleteDbal(), QueryBuilder::whereId()/set() pour remplacer le ".id"
+     * code en dur qui ne marche que pour une cle simple nommee "id" -
+     * chantier 3, point 3 (conventions implicites -> metadonnees Doctrine).
+     *
+     * Une colonne composite (ex. "tree_id") est portee soit par un champ
+     * scalaire deja hydrate sur l'instance (dynamique, voir hydrateData()),
+     * soit - avant toute hydratation - par l'objet de relation associe
+     * (son id, potentiellement encore null sur une instance neuve).
+     *
+     * @return array colonne => valeur
+     */
+    public function entityIdentifier()
+    {
+        $values = [];
+        foreach (static::getIdentifyKey() as $column) {
+            if (property_exists($this, $column)) {
+                $values[$column] = $this->{$column};
+                continue;
+            }
+
+            $field = substr($column, -3) === '_id' ? substr($column, 0, -3) : $column;
+            $values[$column] = isset($this->{$field}) ? $this->{$field}?->getId() : null;
+        }
+
+        return $values;
+    }
+
 
     /**
      * @param $next
@@ -1196,7 +1242,7 @@ trait ModelTrait
     public static function truncate()
     {
 
-        $classname = strtolower(get_called_class());
+        $classname = strtolower(\Model::shortClassName(get_called_class()));
         $sql = "TRUNCATE `" . $classname . "`; ";
         $dbal = new DBAL();
         $dbal->executeDbal($sql);

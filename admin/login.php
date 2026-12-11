@@ -1,10 +1,15 @@
 <?php
 
 require __DIR__ . '/../config/load_constants.php';
+// dv_valid_local_redirect() seulement (pas tout config/dependanceInjection.php
+// - login.php reste volontairement leger, sans DB/autoload Composer).
+require __DIR__ . '/../dclass/dvups_functions.php';
 define('VENDOR', __env . 'admin/vendors/');
 define('assets', __env . 'admin/assets/');
 
-$action = __env.'admin/devups/ModuleAdmin/dvups-admin/connexion-action';
+$redirect = dv_valid_local_redirect($_GET['redirect'] ?? null);
+$action = __env.'admin/devups/ModuleAdmin/dvups-admin/connexion-action'
+    . ($redirect ? '?redirect=' . urlencode($redirect) : '');
 
 ?>
 

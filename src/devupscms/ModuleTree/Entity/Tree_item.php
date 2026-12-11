@@ -1,50 +1,53 @@
 <?php
+
+namespace devupscms\ModuleTree\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
 // user \dclass\devups\model\Model;
 
-/**
- * @Entity @Table(name="tree_item", uniqueConstraints={
- *     @UniqueConstraint(name="uq_tree_item_tree_id_slug", columns={"tree_id", "slug"})
- * })
- * */
-class Tree_item extends Model implements JsonSerializable
+#[ORM\Entity]
+#[ORM\Table(name: "tree_item", uniqueConstraints: [new ORM\UniqueConstraint(name: "uq_tree_item_tree_id_slug", columns: ["tree_id", "slug"])])]
+class Tree_item extends \Model implements \JsonSerializable
 {
 
     /**
-     * @Id @GeneratedValue @Column(type="integer")
      * @var int
-     * */
+     */
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: "integer")]
     protected $id;
     /**
-     * @Column(name="position", type="integer" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "position", type: "integer", nullable: true)]
     protected $position;
     /**
-     * @Column(name="slug", type="string" , length=55 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "slug", type: "string", length: 55, nullable: true)]
     protected $slug;
     /**
-     * @Column(name="status", type="integer"  , nullable=true)
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "status", type: "integer", nullable: true)]
     protected $status;
     /**
-     * @Column(name="parent_id", type="integer"  , nullable=true)
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "parent_id", type: "integer", nullable: true)]
     protected $parent_id;
     /**
-     * @Column(name="main", type="integer"  , nullable=true)
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "main", type: "integer", nullable: true)]
     protected $main;
     /**
      * Decision du proprietaire (2026-11-03) : cette
      * colonne est POLYVALENTE PAR CONCEPTION, son format se definit PAR
      * USAGE (ex. setParents_id()/getParents_id() : ids separes par des
      * espaces). Il n'y a donc PAS de format unique a faire respecter.
-     *
      * CONSEQUENCE OBLIGATOIRE : aucun accesseur generique ne doit en
      * presumer le format. Mesure en base le 2026-11-04 : sur les 95 items
      * reels, `chain` contient aussi bien des listes d'ids (aucune
@@ -55,37 +58,35 @@ class Tree_item extends Model implements JsonSerializable
      * ces lignes reelles (ex. une virgule ou un espace dans le texte libre
      * fait exploser un explode() + whereIn() generique - voir l'ancienne
      * getParentsCatTree(), retiree pour cette raison,.
-     *
      * Avant d'ecrire un nouveau lecteur de `chain` : rattache-le
      * explicitement a L'USAGE qui ecrit ce format precis (comme
      * getParents_id() le fait pour le sien), jamais une methode partagee
      * qui s'appliquerait a tout item de tout arbre.
-     *
-     * @Column(name="chain", type="text"  , nullable=true)
      * @var text
-     **/
+     */
+    #[ORM\Column(name: "chain", type: "text", nullable: true)]
     protected $chain;
 
     /**
-     * @Column(name="icon", type="text" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "icon", type: "text", nullable: true)]
     protected $icon;
     /**
-     * @Column(name="image", type="string" , length=255, nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "image", type: "string", length: 255, nullable: true)]
     protected $image;
     /**
-     * @Column(name="uploaddir", type="string" , length=25, nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "uploaddir", type: "string", length: 25, nullable: true)]
     protected $uploaddir;
 
     /**
-     * @ManyToOne(targetEntity="\Tree")
-     * @var \Tree
+     * @var Tree
      */
+    #[ORM\ManyToOne(targetEntity: "\Tree")]
     public $tree;
 
 
@@ -241,8 +242,8 @@ class Tree_item extends Model implements JsonSerializable
             }
 
             if ($this->image) {
-                Dfile::deleteFile("50_" . $this->image, $this->uploaddir);
-                Dfile::deleteFile($this->image, $this->uploaddir);
+                \Dfile::deleteFile("50_" . $this->image, $this->uploaddir);
+                \Dfile::deleteFile($this->image, $this->uploaddir);
             }
             $this->image = $url['file']['hashname'];
         }
@@ -250,7 +251,7 @@ class Tree_item extends Model implements JsonSerializable
 
     public function srcImage($prefix = "")
     {
-        return $this->image ? Dfile::show($prefix . $this->image, $this->uploaddir) : null;
+        return $this->image ? \Dfile::show($prefix . $this->image, $this->uploaddir) : null;
     }
 
     public function showImage($prefix = "")
@@ -261,8 +262,8 @@ class Tree_item extends Model implements JsonSerializable
             else
                 $prefix = "";
         }
-        $url = Dfile::show($prefix . $this->image, $this->uploaddir);
-        return Dfile::fileadapter($url, $this->image);
+        $url = \Dfile::show($prefix . $this->image, $this->uploaddir);
+        return \Dfile::fileadapter($url, $this->image);
     }
 
     /**
@@ -439,11 +440,11 @@ class Tree_item extends Model implements JsonSerializable
 
     /**
      * @param string $tree
-     * @return QueryBuilder
+     * @return \QueryBuilder
      */
     public static function mainmenu($tree = "menu", $id_lang = null)
     {
-        return self::select("*", Dvups_lang::defaultLang()->id)
+        return self::select("*", \Dvups_lang::defaultLang()->id)
             //->leftjoin(Tree::class)
             //->leftjoinrecto(Tree_lang::class, Tree::class)
             ->where("tree.name", $tree)
@@ -452,7 +453,7 @@ class Tree_item extends Model implements JsonSerializable
 
     /**
      * @param string $tree
-     * @return QueryBuilder
+     * @return \QueryBuilder
      */
     public static function mainmenus($trees = ["menu"], $id_lang = null)
     {
@@ -481,7 +482,7 @@ class Tree_item extends Model implements JsonSerializable
 
     public function getCmscontent()
     {
-        return Cmscontent::where($this)
+        return \Cmscontent::where($this)
             ->first();
     }
 
@@ -518,3 +519,6 @@ class Tree_item extends Model implements JsonSerializable
     }
 
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Tree_item::class, 'Tree_item');

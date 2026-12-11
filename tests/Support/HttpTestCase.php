@@ -74,6 +74,48 @@ abstract class HttpTestCase extends TestCase
     }
 
     /**
+     * ETAPE 7.x : comme request()/get(), mais SANS le cookie jar partage par
+     * toute la classe de test - necessaire pour verifier un comportement
+     * "aucune session admin" dans une classe ou un autre test (execute avant
+     * ou apres selon l'ordre de PHPUnit) s'est deja connecte avec le meme jar.
+     *
+     * @return array{status:int, body:string, headers:array, location:?string}
+     */
+    protected function requestAnonymous(string $method, string $path, ?array $data = null): array
+    {
+        $ch = curl_init(HttpServer::baseUrl() . '/' . ltrim($path, '/'));
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_TIMEOUT => 30,
+        ]);
+        if ($data !== null)
+            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($data));
+
+        $raw = curl_exec($ch);
+        if ($raw === false)
+            $this->fail('requete HTTP impossible : ' . curl_error($ch));
+        $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        $location = curl_getinfo($ch, CURLINFO_REDIRECT_URL) ?: null;
+        curl_close($ch);
+
+        return [
+            'status' => $status,
+            'headers' => explode("\r\n", trim(substr($raw, 0, $headerSize))),
+            'body' => substr($raw, $headerSize),
+            'location' => $location,
+        ];
+    }
+
+    protected function getAnonymous(string $path): array
+    {
+        return $this->requestAnonymous('GET', $path);
+    }
+
+    /**
      * ETAPE L.2 : plusieurs requetes GET envoyees EN PARALLELE (curl_multi),
      * avec le MEME cookie jar (lu seul - CURLOPT_COOKIEFILE sans
      * CURLOPT_COOKIEJAR, pour ne pas faire courir N ecritures concurrentes

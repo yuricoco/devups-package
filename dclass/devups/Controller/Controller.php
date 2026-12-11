@@ -91,7 +91,8 @@ class Controller
         ///$viewdir[] = $entity->dvups_module->hydrate()->moduleRoot() . 'Resource/views';
 
         //dv_dump($viewdir);
-        $ctrl = ucfirst($entity['name']) . "Controller";
+        // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+        $ctrl = \EntityNaming::controllerFor($entity['namespace_name'] ?? $entity['name']);
         return Request::Controller($route, Request::get('path'), $ctrl);
     }
 
@@ -113,7 +114,8 @@ class Controller
         //        $moduledata->dvups_entity = $admin->dvups_role->collectDvups_entityOfModule($moduledata);
 
         //dv_dump($viewdir);
-        $ctrl = ucfirst($entity['name']) . "Controller";
+        // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+        $ctrl = \EntityNaming::controllerFor($entity['namespace_name'] ?? $entity['name']);
         return Request::Controller($route, Request::get('path'), $ctrl);
     }
     /**
@@ -136,8 +138,11 @@ class Controller
     {
 
         self::$classname = ucfirst(self::$entityname);
-        self::$tablename = self::$classname . "Table";
-        self::$formname = self::$classname . "Form";
+        // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+        // $ctrlname (suffixe "Ctrl") designe un fichier JS, pas une classe
+        // PHP (voir Resource/js/<entite>Ctrl.js) - laisse inchange.
+        self::$tablename = \EntityNaming::tableFor(self::$classname);
+        self::$formname = \EntityNaming::formFor(self::$classname);
         self::$ctrlname = self::$classname . "Ctrl";
     }
 
@@ -236,7 +241,7 @@ class Controller
      */
     public static function lastpersistance($entity)
     {
-        $classname = strtolower(get_class($entity));
+        $classname = strtolower(\Model::shortClassName($entity));
 
         return array(
             'success' => true, // pour le restservice
@@ -253,10 +258,10 @@ class Controller
      * @example $jsondata as \Array dans le cas de la persistance d'une
      * entité imbriqué dans celle courante
      *
-     * @param stdClass $object l'instance de l'entité à hydrater
+     * @param object $object l'instance de l'entité à hydrater
      * @param Mixed ( String or Array ) $jsondata optionnel
      * @return type
-     * @throws InvalidArgumentException
+     * @throws \InvalidArgumentException
      */
     public function form_generat($object, $data = null, $deeper = false)
     {
@@ -265,7 +270,7 @@ class Controller
 
     /**
      * @param $object
-     * @param null $data
+     * @param mixed $data
      * @param null $entityform
      * @param bool $deeper
      * @return mixed
@@ -366,7 +371,7 @@ class Controller
         $fieldNames = array_keys($metadata->fieldNames);
         $fieldNames = array_merge($fieldNames, $object->dvtranslated_columns);
         $associationMappings = $metadata->associationMappings;
-        $classname = strtolower($classlang);
+        $classname = strtolower(\Model::shortClassName($object));
         if (isset($_FILES[$classname . '_form'])) {
 
             foreach ($_FILES[$classname . "_form"]['name'] as $key_form => $value_form) {
@@ -418,7 +423,7 @@ class Controller
             $key = $result[0];
             if (isset($result[1])) {
                 if ($result[1] == "upload") {
-                    self::addEventListenerAfterCreate(get_class($this->entity), 'upload' . ucfirst($result[1]));
+                    self::addEventListenerAfterCreate(\Model::shortClassName($this->entity), 'upload' . ucfirst($result[1]));
                     //self::$eventListners['after']['create'] = 'upload'.ucfirst($meta[1]);
                     continue;
                 }
@@ -547,7 +552,7 @@ class Controller
      * @param $object
      * @param $jsonform
      * @param bool $deeper
-     * @return null
+     * @return object
      * @throws Exception
      */
     public function hydrateWithJson($object, $jsonform, $deeper = false)
@@ -664,17 +669,14 @@ class Controller
     public function renderListView($data = [])
     {
 
+        $response = \Response::success();
         if (!$data) {
             foreach ($this as $key => $value) {
-                \Response::set($key, $value);
+                $response->set($key, $value);
             }
         }
 
-        \Genesis::renderView(
-            $this->indexView,
-            \Response::$data + $data
-        );
-        die;
+        $response->append($data)->render($this->indexView);
     }
 
     public function renderDetailView($datatablehtml, $return = false, $datatablemodel = "")

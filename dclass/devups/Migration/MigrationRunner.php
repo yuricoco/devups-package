@@ -29,6 +29,44 @@ class MigrationRunner
     }
 
     /**
+     * ETAPE 7.x : ecrit un fichier de migration a partir des lignes brutes
+     * produites par `orm:schema:update --dump-sql` (chaque ligne = une
+     * instruction SQL complete, deja terminee par ";"), pour que le CLI
+     * `schema:update --force` enchaine diff -> fichier -> migrate --force
+     * en une commande (remplace l'ancienne execution directe hors
+     * migration, debt documentee TODO.md "D8"). Retourne le NOM du
+     * fichier cree (pas le chemin complet), ou null si $lines ne contient
+     * aucune instruction a jouer ("Nothing to update", lignes vides).
+     *
+     * @param array<int, string> $lines
+     */
+    public static function writeMigrationFromSqlDump(array $lines, ?string $dir = null): ?string
+    {
+        $statements = array_values(array_filter(array_map('trim', $lines)));
+
+        foreach ($statements as $line) {
+            if (stripos($line, 'Nothing to update') !== false)
+                return null;
+        }
+
+        if (!$statements)
+            return null;
+
+        $dir = self::normalizeDir($dir);
+        if (!is_dir($dir))
+            mkdir($dir, 0777, true);
+
+        $file = date('Y_m_d_His') . '_auto_schema_update.sql';
+        $sql = '';
+        foreach ($statements as $statement)
+            $sql .= rtrim($statement, ';') . ";\n";
+
+        file_put_contents($dir . $file, $sql);
+
+        return $file;
+    }
+
+    /**
      * Cree `dvups_migration` si elle n'existe pas encore - bootstrap
      * necessaire sur une base existante/anterieure a cette fonctionnalite
      * (une installation neuve l'a deja via orm:schema:create, Dvups_migration
@@ -202,6 +240,15 @@ class MigrationRunner
             if ($dryRun) {
                 $result['dry_run'][] = ['migration' => $file, 'sql' => $sql, 'destructive' => $destructive];
                 continue;
+            }
+
+            // --force : remplit aussi 'dry_run' (apercu) juste avant de
+            // jouer la migration pour de vrai - evite au developpeur le
+            // double appel manuel ("migrate --dry-run" puis "migrate").
+            // Sans --force, l'etape par etape (dry-run seul, puis migrate
+            // seul) reste possible et inchangee.
+            if ($force) {
+                $result['dry_run'][] = ['migration' => $file, 'sql' => $sql, 'destructive' => $destructive];
             }
 
             if ($destructive && !$force) {

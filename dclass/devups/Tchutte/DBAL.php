@@ -1,8 +1,9 @@
 <?php
 
 use dclass\devups\Tchutte\DB_dumper;
-use Doctrine\ORM\Tools\Setup;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManager;
+use Doctrine\ORM\ORMSetup;
 
 /**
  * Description of DBAL 3.1.0 *
@@ -36,6 +37,7 @@ class DBAL extends Database
     protected $collect = [];
     public $_join_table = [];
     public $_with = [];
+    public $_withBatched = [];
     public $_without = [];
     public $_with_lang = [];
     public $_query_values = [];
@@ -194,12 +196,17 @@ class DBAL extends Database
             }
         }
 
-        // Create a simple "default" Doctrine ORM configuration for Annotations
+        // Create a simple "default" Doctrine ORM configuration for Attributes
         $isDevMode = true;
-        $config = Setup::createAnnotationMetadataConfiguration($enittyfoldes, $isDevMode);
-        // or if you prefer yaml or XML
-        //$config = Setup::createXMLMetadataConfiguration(array(__DIR__."/config/xml"), $isDevMode);
-        //$config = Setup::createYAMLMetadataConfiguration(array(__DIR__."/config/yaml"), $isDevMode);
+        $config = ORMSetup::createAttributeMetadataConfig($enittyfoldes, $isDevMode);
+        // L'EntityManager n'est utilise ici que pour les metadonnees
+        // (getClassMetadata/isTransient - voir DBAL::getDoctrineMetadata()) :
+        // aucune entite Doctrine n'est jamais persistee/chargee via lui (Tchutte
+        // reste le seul ORM d'execution), donc aucune proxy n'est reellement
+        // generee - mais le constructeur d'EntityManager (ORM 3) exige quand
+        // meme un repertoire de proxy configure.
+        $config->setProxyDir(sys_get_temp_dir());
+        $config->setProxyNamespace('DevupsDoctrineProxies');
         // database configuration parameters
         $conn = array(
             'driver' => 'pdo_mysql',
@@ -212,7 +219,7 @@ class DBAL extends Database
         );
 
         // obtaining the entity manager
-        return EntityManager::create($conn, $config);
+        return new EntityManager(DriverManager::getConnection($conn, $config), $config);
     }
 
 
@@ -245,7 +252,6 @@ class DBAL extends Database
      * persiste les entités issue d'un attribut en relation de n:n
      *
      * @param integer $id l'id de l'entité proprietère de la relation
-     * @return
      */
     private function manyToManyAdd($id, $update = false, $change_collection = [])
     {
@@ -272,7 +278,7 @@ class DBAL extends Database
                 // valeur des attributs de la table
                 $values = [];
                 $keyvalue = [];
-                $entityName = strtolower(get_class($entity));
+                $entityName = strtolower(Model::shortClassName($entity));
 
                 if ($this->tableExists($entityName . '_' . $this->objectName)) {
                     $entityTable = $entityName . "_" . $this->objectName;
@@ -295,14 +301,26 @@ class DBAL extends Database
                 if ($direction == "lr") {
 
                     $persistecollection = false;
-                    $sql = "update `" . $entityTable . "` set " . $this->table . "_id = $id where id = " . $entity->getId();
+                    // ETAPE 8.1 : $id et $entity->getId() lies en parametre
+                    // au lieu d'etre concatenes directement dans le SQL -
+                    // seul endroit du fichier qui construisait encore un
+                    // UPDATE par concatenation pure. $entityTable et
+                    // $this->table restent interpoles : ce sont des NOMS DE
+                    // TABLE/COLONNE (identifiants SQL), pas des valeurs,
+                    // construits plus haut a partir du nom de classe de
+                    // l'entite (jamais d'une entree utilisateur directe).
+                    $sql = "update `" . $entityTable . "` set " . $this->table . "_id = :lr_parent_id where id = :lr_entity_id";
 
                     $query = $this->link->prepare($sql);
-                    $success = $query->execute() or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values, $entityTable));
-                    $this->link = null;
+                    $success = $query->execute(['lr_parent_id' => $id, 'lr_entity_id' => $entity->getId()])
+                        or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values, $entityTable));
+                    // ETAPE 8.3 (v8.1) : le "$this->link = null;" ici ne fermait pas
+                    // la connexion partagee (voir executeDbal()) et cassait toute
+                    // 2e entite "lr" rencontree dans la meme boucle objectCollection
+                    // ci-dessus (prepare() sur null).
                 } else {
 
-                    $keyvalue[strtolower(get_class($entity)) . "_id"] = $entity->getId();
+                    $keyvalue[strtolower(Model::shortClassName($entity)) . "_id"] = $entity->getId();
                     $keyvalue[$this->table . "_id"] = $this->object->getId();
                     DBAL::_createDbal($entityTable, $keyvalue);
                 }
@@ -336,7 +354,7 @@ class DBAL extends Database
 
             if (!empty($listentity['todrop'])) {
 
-                $entityName = strtolower(get_class($listentity['todrop'][0]));
+                $entityName = strtolower(Model::shortClassName($listentity['todrop'][0]));
                 $objectarray = (array)$listentity['todrop'][0];
                 $arrayvalues = array_values($objectarray);
                 foreach ($arrayvalues as $value) {
@@ -367,6 +385,89 @@ class DBAL extends Database
         return $success;
     }
 
+    /**
+     * ETAPE 8.7 (v8.1) : cache d'identite par cycle (requete HTTP/script),
+     * cle "Classe:id:lang" - evite de requeter N fois le MEME id quand N
+     * appels Model::find($id) distincts le demandent (ex. 50 commandes
+     * referencant 10 clients distincts -> 10 requetes au lieu de 50 si le
+     * code applicatif fait Client::find($id) dans une boucle plutot qu'un
+     * _with() groupe). Branche sur find()/getInstance() - le seul chemin
+     * "une ligne par id" reellement exerce aujourd'hui : belongto() (meme
+     * principe, meme lazy-load) et l'astuce __get() "$this->_relation"
+     * (ModelTrait.php) sont tous deux confirmes sans appelant/abandonnes,
+     * donc pas la bonne cible actuellement.
+     *
+     * Ne partage jamais l'instance elle-meme entre appelants - identityCacheGet()
+     * retourne un clone (jamais la reference cachee), donc muter l'objet
+     * recu par un appelant ne se repercute jamais sur un autre ni sur
+     * l'entree du cache : aucun changement de semantique par rapport a
+     * l'actuel "chaque find() recree un objet independant". Ne resout PAS
+     * le cas ou les ids demandes sont tous distincts (voir
+     * Log::reportSuspiciousQueryCount() pour ce cas, qui reste un vrai N+1).
+     */
+    private static array $identityCache = [];
+
+    /** Reinitialise le cache d'identite - utile entre deux tests d'un meme processus PHP. */
+    public static function resetIdentityCache(): void
+    {
+        self::$identityCache = [];
+    }
+
+    private static function identityCacheKey($classname, $id, $id_lang = null)
+    {
+        return $classname . ':' . $id . ':' . ($id_lang ?: '0');
+    }
+
+    public static function identityCacheGet($classname, $id, $id_lang = null)
+    {
+        $key = self::identityCacheKey($classname, $id, $id_lang);
+        return array_key_exists($key, self::$identityCache) ? clone self::$identityCache[$key] : null;
+    }
+
+    public static function identityCachePut($classname, $id, $id_lang, $instance): void
+    {
+        self::$identityCache[self::identityCacheKey($classname, $id, $id_lang)] = $instance;
+    }
+
+    /**
+     * ETAPE 8.7 (v8.1) : invalide toutes les entrees (toutes langues) du
+     * cache d'identite pour CET objet - a appeler sur tout chemin
+     * d'ecriture mono-ligne (updateDbal(), deleteDbal(), QueryBuilder::
+     * update() avec $arrayvalues) pour qu'un find() ulterieur dans le MEME
+     * cycle ne retourne pas une version perimee. Limite connue : une
+     * ecriture en masse (QueryBuilder::update() sans $arrayvalues, un WHERE
+     * touchant plusieurs lignes) n'invalide que l'id de $this->object, pas
+     * les autres lignes reellement affectees - un identity map complet sur
+     * ecriture en masse serait un chantier a part entiere, non couvert ici.
+     *
+     * ETAPE 8.8 (v8.1) : passe par entityIdentifier() plutot que getId() -
+     * une entite a cle composite (Project_member, voir
+     * CompositeKeyFixtureTest) n'a pas de colonne "id" et getId() y leve
+     * UndefinedPropertyException. Une cle composite (plus d'une colonne)
+     * n'est de toute facon jamais mise en cache par find() (voir
+     * ModelTrait::find(), $useCache exclut $id tableau) : rien a invalider
+     * dans ce cas, on sort tot.
+     */
+    public static function invalidateIdentityCache($object): void
+    {
+        if (!$object)
+            return;
+
+        $identifier = $object->entityIdentifier();
+        if (count($identifier) !== 1)
+            return;
+
+        $id = reset($identifier);
+        if (!$id)
+            return;
+
+        $prefix = get_class($object) . ':' . $id . ':';
+        foreach (array_keys(self::$identityCache) as $key) {
+            if (str_starts_with($key, $prefix))
+                unset(self::$identityCache[$key]);
+        }
+    }
+
     public function belongto($entity, $relation)
     {
 
@@ -375,7 +476,7 @@ class DBAL extends Database
                 return $relation->__show();
             else {
                 $obarray = (array)$entity;
-                $relationname = strtolower(get_class($relation));
+                $relationname = strtolower(Model::shortClassName($relation));
 
                 if (isset($obarray[$relationname . "_id"]))
                     $id = $obarray[$relationname . "_id"];
@@ -395,7 +496,7 @@ class DBAL extends Database
                     //$key = str_replace(get_class($entity), '', $obkey);
                     //$key = str_replace('*', '', $key);
 
-                    if (is_object($value) && strtolower(get_class($value)) == $relation) {
+                    if (is_object($value) && strtolower(Model::shortClassName($value)) == $relation) {
 
                         $id = $obarray[$obkey]->getId();
                         break;
@@ -414,7 +515,7 @@ class DBAL extends Database
     public function hasmany($entity, $collection, $exec = true, $incollectionof = null, $id_lang = null)
     {
 
-        $collectionName = strtolower(get_class($collection));
+        $collectionName = strtolower(Model::shortClassName($collection));
 
         $this->id_lang = $id_lang;
         if ($incollectionof != null) {
@@ -433,7 +534,7 @@ class DBAL extends Database
             else
                 return $qb;
         } else {
-            $objectName = strtolower(get_class($entity));
+            $objectName = strtolower(Model::shortClassName($entity));
 
             if ($this->tableExists($collectionName . '_' . $objectName)) {
                 $entityTable = $collectionName . '_' . $objectName;
@@ -474,7 +575,7 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \stdClass $object
+     * @param object $object
      * @return int l'id de l'entité persisté
      */
     public function insertBulk($object = null, $listentity = [])
@@ -495,14 +596,14 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \stdClass $object
+     * @param object $object
      * @return int l'id de l'entité persisté
      */
     public function updateserialiseDbal($table, $var, $arrayvalues)
     {
 
         if (is_object($table))
-            $table = strtolower(get_class($table));
+            $table = strtolower(Model::shortClassName($table));
 
         $ids = array_keys($arrayvalues);
         $sql = "";
@@ -523,7 +624,7 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \stdClass $object
+     * @param object $object
      * @return int l'id de l'entité persisté
      */
     public function deleteserialiseDbal($object, $listid)
@@ -550,14 +651,35 @@ class DBAL extends Database
     public static $FETCH = 4;
 
     /**
+     * ETAPE 8.5 (v8.1) : compteur de requetes SQL executees, partage par
+     * toutes les instances DBAL du cycle courant (requete HTTP ou script
+     * CLI) - detecte le N+1 (hydratation dispersee, sans _with()) qui ne
+     * provoque aucune erreur, juste un cycle anormalement couteux en
+     * requetes. Voir Log::installGlobalHandler() pour le seuil et le log.
+     */
+    private static int $queryCount = 0;
+
+    public static function queryCount(): int
+    {
+        return self::$queryCount;
+    }
+
+    /** Reinitialise le compteur - utile entre deux tests d'un meme processus PHP. */
+    public static function resetQueryCount(): void
+    {
+        self::$queryCount = 0;
+    }
+
+    /**
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \stdClass $object
+     * @param object $object
      * @return int l'id de l'entité persisté
      */
     public function executeDbal($sql, $values = [], $action = 0, $force = false)
     {
+        self::$queryCount++;
 
         try {
             $query = $this->link->prepare($sql);
@@ -634,17 +756,25 @@ class DBAL extends Database
             // pouvoir intercepter l'erreur. Hors production, le message porte
             // la requete et ses parametres.
             throw \dclass\devups\Tchutte\DBALException::fromThrowable($exception, $sql, (array)$values);
-        } finally {
-            // Fermeture de la connexion
-            $this->link = null;
         }
+        // ETAPE 8.3 (v8.1) : le "finally { $this->link = null; }" retire ici ne
+        // fermait jamais reellement la connexion - $pdocache[SHARED_CONNECTION_KEY]
+        // (constructeur, plus haut) en garde sa propre reference pour toute la
+        // duree de la requete, donc le prochain `new DBAL()` recuperait le MEME
+        // objet PDO encore ouvert (verifie par spl_object_id(), voir pdo()).
+        // Seul effet reel : casser toute instance DBAL reutilisee pour une 2e
+        // requete (__cursor(), ou l'ancien orm() recursif retire en ETAPE 8.4)
+        // avec `Call to a member function prepare() on null`. La connexion partagee (SHARED_CONNECTION_KEY) est deja le
+        // bon mecanisme pour limiter le nombre de connexions ouvertes ; PHP
+        // libere lui-meme la connexion a la fin du cycle de vie de la requete/du
+        // script, quand $pdocache disparait.
     }
 
     /**
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \stdClass $object
+     * @param object $object
      * @return int l'id de l'entité persisté
      */
     public function createDbal($object = null)
@@ -689,10 +819,9 @@ class DBAL extends Database
                     // celle fournie pour cette langue, sinon celle fournie
                     // pour la langue par defaut, sinon une chaine vide -
                     // jamais plus une colonne manquante de l'INSERT.
-                    $perLang = is_array($objarray[$key] ?? null) ? $objarray[$key] : [];
-                    $keyvalue[$key] = $perLang[$lang->getIso_code()]
-                        ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
-                        ?? '';
+                    // ETAPE 8.1 : repli calcule par resolveTranslatedValue(),
+                    // point UNIQUE partage par les 4 sites (voir sa doc).
+                    $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key] ?? null, $lang->getIso_code(), $defaultIso);
                 }
                 $keyvalue["lang_id"] = $lang->getId();
                 $keyvalue[$this->table . "_id"] = $id;
@@ -745,7 +874,7 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \string $object
+     * @param string $object
      * @return int l'id de l'entité persisté
      */
     public static function _createDbal($object, $keyvalue)
@@ -828,10 +957,9 @@ class DBAL extends Database
 
                 $keyvalue = [];
                 foreach ($objectinst->dvtranslated_columns as $key) {
-                    $perLang = is_array($objarray[$key] ?? null) ? $objarray[$key] : [];
-                    $keyvalue[$key] = $perLang[$iso]
-                        ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
-                        ?? '';
+                    // ETAPE 8.1 : repli calcule par resolveTranslatedValue(),
+                    // point UNIQUE partage par les 4 sites (voir sa doc).
+                    $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key] ?? null, $iso, $defaultIso);
                 }
                 $keyvalue["lang_id"] = $langId;
                 $keyvalue[$table . "_id"] = $id;
@@ -870,6 +998,32 @@ class DBAL extends Database
      * plutot que de laisser filer un INSERT/UPDATE voue a l'echec SQL.
      * Chemin partage par createDbal()/mappingProd() et _createDbal().
      */
+    /**
+     * ETAPE 8.1 : repli ETAPE F.2 (v7.1) - la valeur fournie par l'appelant
+     * pour CETTE langue, sinon celle fournie pour la langue par defaut,
+     * sinon une chaine vide - desormais en UN SEUL point partage par les
+     * quatre endroits qui en avaient chacun leur propre copie (createDbal(),
+     * _createDbal(), updateDbal(), QueryBuilder::set()). Avant ce correctif,
+     * seuls les deux premiers (chemin INSERT) avaient reçu le repli ETAPE
+     * F.2 ; les deux derniers (chemin UPDATE) faisaient encore un acces de
+     * tableau "nu" ($objarray[$key][$iso]) - une langue non fournie par
+     * l'appelant y produisait un avertissement PHP "undefined array key"
+     * (INSERT) ou ecrivait silencieusement NULL (UPDATE) au lieu du repli
+     * attendu. Centraliser ferme cette divergence et empeche qu'elle se
+     * reproduise sur un futur cinquieme site d'ecriture.
+     *
+     * @param mixed $perLangValue $objarray[$key] tel que fourni par
+     *        l'appelant - normalement un tableau {iso_code => valeur}, mais
+     *        traite comme "aucune valeur par langue" pour toute autre forme.
+     */
+    protected static function resolveTranslatedValue($perLangValue, string $iso, ?string $defaultIso): string
+    {
+        $perLang = is_array($perLangValue) ? $perLangValue : [];
+        return $perLang[$iso]
+            ?? ($defaultIso !== null ? ($perLang[$defaultIso] ?? null) : null)
+            ?? '';
+    }
+
     private static function castEmptyFormStrings(array $keys, $metadata, string $class): array
     {
         $numeric = ['integer', 'smallint', 'bigint', 'float', 'decimal'];
@@ -927,7 +1081,7 @@ class DBAL extends Database
      * updateDbal
      * met à jour l'entité passé en parametre. et celon la valeur de $change_collection, la collection d'objet de l'entité en question.
      *
-     * @param \stdClass $object l'entité a persister
+     * @param object $object l'entité a persister
      * @param array $change_collection Autorise la modification de la collection d'objet en bd true par defaut
      * @return \stdClass
      * @throws Exception
@@ -985,7 +1139,20 @@ class DBAL extends Database
                 $this->updateLangValue($keyvalue, $parameterQuery, $this->object->dvid_lang);
             } else {
                 //dv_dump($objarray);
+                // ETAPE 8.1 : avant ce correctif, l'acces etait "nu"
+                // ($objarray[$key][$lang->getIso_code()]) - une colonne
+                // fournie par l'appelant mais sans valeur pour CETTE langue
+                // ecrivait silencieusement NULL au lieu du repli ETAPE F.2
+                // (langue par defaut, puis chaine vide) deja applique au
+                // chemin INSERT (createDbal()/_createDbal() ci-dessus).
+                // resolveTranslatedValue() ferme cette divergence - le
+                // garde-fou isset() ci-dessous est conserve tel quel : une
+                // colonne entierement absente de $objarray reste omise de
+                // l'UPDATE (mise a jour partielle), seule sa valeur PAR
+                // LANGUE beneficie desormais du repli.
                 $langs = Dvups_lang::allrows();
+                $defaultLang = Dvups_lang::defaultLang();
+                $defaultIso = $defaultLang ? $defaultLang->getIso_code() : null;
                 foreach ($langs as $lang) {
                     $parameterQuery = [];
                     $keyvalue = [];
@@ -993,7 +1160,7 @@ class DBAL extends Database
                         if (!isset($objarray[$key]))
                             continue;
                         $parameterQuery[] = ' `' . $key . '`= :' . $key;
-                        $keyvalue[$key] = $objarray[$key][$lang->getIso_code()];
+                        $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key], $lang->getIso_code(), $defaultIso);
                     }
                     $this->updateLangValue($keyvalue, $parameterQuery, $lang->getId());
                 }
@@ -1006,6 +1173,8 @@ class DBAL extends Database
 
             $this->manyToManyAdd($object->getId(), false, null);
         }
+
+        self::invalidateIdentityCache($this->object);
 
         return $result;
     }
@@ -1027,7 +1196,7 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \string $object
+     * @param string $object
      * @return int l'id de l'entité persisté
      */
     public static function _updateDbal($object, $keyvalue, $where = '')
@@ -1048,7 +1217,7 @@ class DBAL extends Database
      * createDbal
      * persiste les entités en base de données.
      *
-     * @param \string $object
+     * @param string $object
      * @return int l'id de l'entité persisté
      */
     public static function _deleteDbal($object, $where = "1")
@@ -1064,36 +1233,6 @@ class DBAL extends Database
         return $db->executeDbal($sql, [], 1);
     }
 
-    /**
-     * findAllDbal
-     * returne toutes les occurences de l'entite en bd
-     *
-     * @return array
-     */
-    public function findAllDbal($critere = "")
-    {
-        $sql = 'select * from `' . $this->table . '` ' . $critere;
-        $query = $this->link->prepare($sql);
-        $query->execute();
-        $flowBD = $query->fetchAll(PDO::FETCH_CLASS, $this->objectName);
-
-        return $flowBD;
-    }
-
-    /*protected function initdefaultjoin()
-    {
-        if (!empty($this->entity_link_list)) {
-            $entity_links = array_keys($this->entity_link_list);
-            foreach ($entity_links as $entity_link) {
-                $class_attrib = explode(":", $entity_link);
-                if ($class_attrib[0] != $class_attrib[1])
-                    $this->defaultjoin .= " left join `" . $class_attrib[0] . "` " . $class_attrib[1] . " on " . $class_attrib[1] . ".id = " . $this->table . "." . $class_attrib[1] . "_id";
-                else
-                    $this->defaultjoin .= " left join `" . $class_attrib[0] . "` on " . $class_attrib[0] . ".id = " . $this->table . "." . $class_attrib[0] . "_id";
-            }
-        }
-    }*/
-
     public function findByIdDbal($object = null, $recursif = true, $collection = false, $id_lang = null)
     {
         $this->defaultjoin = "";
@@ -1102,7 +1241,21 @@ class DBAL extends Database
         endif;
         $join = "";
         $columns = "{$this->table}.`" . implode("`, {$this->table}.`", $this->objectVar) . "`";
-        $where = ' where `' . $this->table . '`.' . $this->objectVar[0] . ' = ? ';
+        // ETAPE 8.2 (v8.1) : objectVar[0] n'est pas forcement "id" - entityKey()
+        // (ModelTrait.php) liste d'abord les associations ("<relation>_id"), donc
+        // pour toute entite avec >= 1 relation ManyToOne/OneToOne, ce where filtrait
+        // sur la mauvaise colonne et ne trouvait jamais la ligne demandee.
+        // ETAPE 8.6 (v8.1) : remplace le ".id" fixe par entityIdentifier()
+        // (ModelTrait.php) - lit $metadata->identifier (Doctrine) au lieu de
+        // supposer une cle simple nommee "id", sans changer le comportement
+        // actuel (seul cas existant aujourd'hui) - prepare le terrain pour
+        // une cle composite (chantier distinct).
+        $identifier = $object->entityIdentifier();
+        $values = array_values($identifier);
+        $where = ' where ' . implode(' and ', array_map(
+            fn($column) => "`{$this->table}`.`$column` = ?",
+            array_keys($identifier)
+        )) . ' ';
         if ($id_lang)
             $this->id_lang = $id_lang;
         if ($object->dvtranslate && $this->id_lang) {
@@ -1118,7 +1271,20 @@ class DBAL extends Database
         if ($this->softdelete)
             $where .= ' and `' . $this->table . '`.deleted_at is null ';
 
-        return $this->__findOne($select . $join . $where, array($this->objectValue[0]), $collection, $recursif);
+        // ETAPE 8.4 (v8.1) : remplace l'ancien chemin __findOne()/djoin()/orm()
+        // (recursion retiree en ETAPE 8.2, les 3 methodes elles-memes retirees
+        // ici car __findOne() n'avait plus que cet unique appelant) par
+        // __findOneRow()/dbrow() - le meme chemin d'hydratation que
+        // getInstance()/Model::find(). hydrateData() (ModelTrait.php) positionne
+        // deja value->setId($flowBD[$key.'_id']) pour toute relation ManyToOne/
+        // OneToOne : orm() ne faisait rien de plus pour ce cas, en moins generique.
+        $flowBD = $this->__findOneRow($select . $join . $where, $values);
+        if (!$flowBD)
+            $flowBD = $this->object;
+
+        $flowBD->dvfetched = true;
+
+        return $flowBD;
     }
 
     public function deleteDbal($object = null, $force = false)
@@ -1128,22 +1294,25 @@ class DBAL extends Database
             $this->instanciateVariable($object);
         endif;
 
-        if ($this->softdelete && $force == false)
-            $sql = "UPDATE `" . $this->table . "` SET deleted_at = NOW() WHERE id = ?";
-        else
-            $sql = "DELETE FROM `" . $this->table . "` WHERE id = ?";
+        // ETAPE 8.6 (v8.1) : remplace le ".id" fixe par entityIdentifier()
+        // (ModelTrait.php) - meme raisonnement que findByIdDbal().
+        $identifier = ($object ?? $this->object)->entityIdentifier();
+        $where = implode(' and ', array_map(fn($column) => "`$column` = ?", array_keys($identifier)));
 
-        return $this->executeDbal($sql, [$this->instanceid], self::$DELETE);
+        if ($this->softdelete && $force == false)
+            $sql = "UPDATE `" . $this->table . "` SET deleted_at = NOW() WHERE $where";
+        else
+            $sql = "DELETE FROM `" . $this->table . "` WHERE $where";
+
+        $result = $this->executeDbal($sql, array_values($identifier), self::$DELETE);
+        self::invalidateIdentityCache($object ?? $this->object);
+
+        return $result;
     }
 
     protected function __count($sql, $values = [])
     {
-
         return $this->executeDbal($sql, $values, self::$FETCHCOLUMN);
-        $query = $this->link->prepare($sql);
-        $query->execute($values) or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $query->errorInfo(), $sql, $values));
-
-        return $query->fetchColumn();
     }
 
 
@@ -1161,7 +1330,98 @@ class DBAL extends Database
         return $filteredData;
     }
 
-    private function dbrow($flowBD, $global_config = [])
+    /**
+     * ETAPE 8.10 (v8.1) : batching/dataloader (point 4 audit hydratation) -
+     * precharge en UNE requete (whereIn) toutes les entites liees dont
+     * dbrow() a besoin pour un lot de lignes, au lieu d'une requete par
+     * ligne. Ne couvre que le cas courant : colonnes par defaut ("*"/vide),
+     * via la convention "<entity>_id" - une relation avec callback reste
+     * volontairement par ligne (le callback choisit lui-meme ce qu'il
+     * execute sur le QueryBuilder/la ligne qu'on lui passe, impossible a
+     * batcher generiquement). dbrow() retombe sur l'ancienne requete par
+     * ligne si une entite n'a pas ete prechargee ici (ex. __findOneRow()/
+     * __cursor(), qui n'appellent pas cette methode).
+     */
+    private function preloadRelations(array $rows, $global_config = []): array
+    {
+        $preloaded = [];
+
+        if (empty($this->_with) || empty($rows))
+            return $preloaded;
+
+        foreach ($this->_with as $entityKey => $columns) {
+            if (is_callable($columns) || ($columns && $columns !== '*'))
+                continue;
+
+            extract(EntityCore::parseEntity($entityKey));
+            if (!isset($global_config[ucfirst($classentity)]))
+                continue;
+
+            $fkColumn = $classentity . '_id';
+            $ids = [];
+            foreach ($rows as $row) {
+                $id = $row[$fkColumn] ?? null;
+                if (is_array($id))
+                    $id = reset($id);
+                if ($id)
+                    $ids[$id] = true;
+            }
+
+            if (!$ids)
+                continue;
+
+            $entity_magic = $global_config[ucfirst($classentity)]['namespace_name'];
+            $q = $entity_magic::whereId(array_keys($ids), $this->id_lang);
+            foreach ($relations as $relation => $cols)
+                $q->with($relation, $cols);
+
+            $byId = [];
+            foreach ($q->get() as $instance)
+                $byId[$instance->getId()] = $instance;
+
+            $preloaded[$entityKey] = $byId;
+        }
+
+        return $preloaded;
+    }
+
+    /**
+     * ETAPE 8.12 (v8.1) : pendant de preloadRelations() pour withBatched()
+     * (QueryBuilder.php) - la relation avec callback que preloadRelations()
+     * skippait volontairement (point 7 ci-dessus). Le $resolver, fourni par
+     * l'appelant, recoit en UN appel tous les ids distincts "<entity>_id" du
+     * lot et renvoie une map id => valeur ; aucune notion d'entite Doctrine/
+     * $global_config necessaire ici, le resolver est entierement
+     * autonome.
+     */
+    private function preloadBatchedRelations(array $rows): array
+    {
+        $preloaded = [];
+
+        if (empty($this->_withBatched) || empty($rows))
+            return $preloaded;
+
+        foreach ($this->_withBatched as $entity => $resolver) {
+            $fkColumn = $entity . '_id';
+            $ids = [];
+            foreach ($rows as $row) {
+                $id = $row[$fkColumn] ?? null;
+                if (is_array($id))
+                    $id = reset($id);
+                if ($id)
+                    $ids[$id] = true;
+            }
+
+            if (!$ids)
+                continue;
+
+            $preloaded[$entity] = $resolver(array_keys($ids));
+        }
+
+        return $preloaded;
+    }
+
+    private function dbrow($flowBD, $global_config = [], $preloaded = [], $preloadedBatched = [])
     {
 
         // if ($this->object->dvtranslate && !$this->id_lang) {
@@ -1204,8 +1464,11 @@ class DBAL extends Database
                         $valuedata = $columns($entity_magic::where($this->objectName . "_id", $flowBD->{"id"}));
                 } else {
                     $entity_magic = $global_config[ucfirst($classentity)]['namespace_name'];
-                    if ($flowBD->{$entity . "_id"}) {
-                        $q = $entity_magic::whereId($flowBD->{$entity . "_id"});
+                    $fkId = $flowBD->{$entity . "_id"};
+                    if ($fkId && isset($preloaded[$cname][$fkId])) {
+                        $valuedata = clone $preloaded[$cname][$fkId];
+                    } else if ($fkId) {
+                        $q = $entity_magic::whereId($fkId);
 
                         foreach ($relations as $relation => $cols) {
 
@@ -1220,6 +1483,20 @@ class DBAL extends Database
                 $flowBD->dvserialised[$cname] = $flowBD->{"$cname"};
             }
             ///$flowBD->{"$entity"}->hydrate($this->id_lang);
+        }
+
+        foreach ($this->_withBatched as $entity => $resolver) {
+            $fkId = $flowBD->{$entity . "_id"} ?? null;
+            if (!$fkId)
+                $valuedata = null;
+            else if (isset($preloadedBatched[$entity]) && array_key_exists($fkId, $preloadedBatched[$entity]))
+                $valuedata = $preloadedBatched[$entity][$fkId];
+            else {
+                $result = $resolver([$fkId]);
+                $valuedata = $result[$fkId] ?? null;
+            }
+            $flowBD->{"$entity"} = $valuedata;
+            $flowBD->dvserialised[$entity] = $valuedata;
         }
 
         $flowBD->dvold = clone $flowBD;
@@ -1258,6 +1535,7 @@ class DBAL extends Database
                 $flowBD->dvtranslated_columns = $this->object->dvtranslated_columns;
             }
 
+            $flowBD->dvserialised = $flowBD->serialise();
             $flowBD->dvfetched = true;
             $flowBD->dvold = clone $flowBD;
             return $flowBD;
@@ -1316,45 +1594,6 @@ class DBAL extends Database
                 }*/
         }
     }
-
-    /**
-     * return entire entity with all linked one
-     *
-     * @param type $sql
-     * @param type $values
-     * @param type $collection
-     * @param type $recursif
-     * @return type
-     */
-    protected function __findOne($sql, $values = [], $collection = false, $recursif = true)
-    {
-
-        //        $req = $this->link->prepare($sql);
-        //        $req->execute($values) or die(Bugmanager::getError(__CLASS__, __METHOD__, __LINE__, $req->errorInfo(), $sql, $values));
-
-        //        $arrayReturn = $this->listeEntity;
-
-        if (empty($this->entity_link_list) and empty($this->objectCollection))
-            $flowBD = $this->executeDbal($sql, $values, self::$FETCHOBJECT);
-        //            $flowBD = $req->fetchObject($this->objectName);
-        /*elseif ($arrayReturn) {
-            $flowBD = $this->executeDbal($sql, $values, self::$FETCHROW);
-            $flowBD = $this->djoin($flowBD, $this->object, true, $recursif);
-        }*/
-        else {
-
-            $this->fetch_option = PDO::FETCH_NAMED;
-            $rows = $this->executeDbal($sql, $values, self::$FETCH);
-            $flowBD = $this->djoin($rows, $this->object, $collection, $recursif);
-        }
-        if (!$flowBD)
-            $flowBD = $this->object;
-
-        $flowBD->dvfetched = true;
-
-        return $flowBD;
-    }
-
 
     /**
      * Return array of base entity
@@ -1433,8 +1672,10 @@ class DBAL extends Database
         $rows = $this->executeDbal($sql, $values, self::$FETCHALL);
 
         global $global_config;
+        $preloaded = $this->preloadRelations($rows, $global_config);
+        $preloadedBatched = $this->preloadBatchedRelations($rows);
         foreach ($rows as $row) {
-            $result[] = $this->dbrow($row, $global_config);
+            $result[] = $this->dbrow($row, $global_config, $preloaded, $preloadedBatched);
         }
 
         return $result;
@@ -1496,163 +1737,11 @@ class DBAL extends Database
     }
 
 
-    private function inarray4($flowvalue)
-    {
-        $return = null;
-        for ($i = 0; $i < count($flowvalue); $i++) {
-            if (isset($flowvalue[$i])) {
-                $return = $flowvalue[$i];
-                unset($flowvalue[$i]);
-                break;
-            }
-        }
-        return $return;
-    }
-
-    /**
-     * orm v_3.0
-     * methode recurcivi qui permet de recreer les entités imbriques dans l'entité courantes
-     * prend en parametre un tableau qui est le résultat d'une requete avec jointure et retourne
-     * l'entité souhaité.
-     * la version actuelle ne peut traiter que la premiere couche d'imbrication mais c'est deja un bon debut
-     *
-     * @param type $flowBD
-     * @param type $object
-     * @param type $entity_link_list
-     * @param type $arrayReturn
-     * @param type $list
-     * @param type $recursif
-     *
-     * @return type
-     */
-
-
-    protected $iteration = 0;
-    protected $limit_iteration = 0;
-
-    private function orm($flowBD, $object, $imbricateindex = 0, $recursif = true, $collection = false)
-    {
-
-        $object_array = (array)$object;
-        if ($this->object->dvtranslated_columns)
-            $object_array += array_combine($this->object->dvtranslated_columns, $this->object->dvtranslated_columns);
-
-        /*if(get_class($object) == "Enterprise")
-            die(var_dump($object_array));*/
-
-        if ($this->limit_iteration != 0 && $this->iteration >= $this->limit_iteration) {
-
-            $object_array["dvinrelation"] = true;
-
-            return $object_array;
-        }
-
-        foreach ($object_array as $key => $value) {
-            //                    $imbricateindex = 0;
-
-            $k = str_replace(get_class($object), '', $key);
-            $k = str_replace('*', '', $k);
-            $k2 = substr($k, 2);
-
-            foreach ($flowBD as $key2 => $value2) {
-
-                if (is_object($value)) {
-                    // object imbricate
-                    $innerrecursif = $recursif;
-
-                    $attclassname = strtolower(get_class($value));
-
-                    if (
-                        isset($this->entity_link_list[$attclassname . ":" . $key])
-                        && $key == substr($key2, 0, -3)
-                        //&& $this->entity_link_list[$attclassname.":".$key] == $attclassname.":".substr($key2, 0, -3)
-                    ) {
-                        //if (strtolower(get_class($value)) . '_id' == $key2) {
-                        /*if($attclassname.":".$key == "tree_item:enterprise_type"){ //  && $key2 == "enterprise_type_id"
-                            die(var_dump($key, $flowBD, $flowBD[$key."_id"], $attclassname, $attclassname.":".substr($key, 0, -3)));
-                        }*/
-                        if (!empty($this->collect)) {
-                            $el = strtolower(get_class($object)) . "." . strtolower(get_class($value));
-                            if (!in_array($el, $this->collect)) {
-                                //break;
-                                $innerrecursif = false;
-                            }
-                        }
-                        if (is_array($flowBD[$key2])) {
-
-                            $imbricateindex++;
-                            $this->iteration++;
-                            $value->setId($this->inarray4($flowBD[$key2]));
-
-                            if ($innerrecursif)
-                                $object_array[$key] = $this->findByIdDbal($value);
-                            else
-                                $object_array[$key] = $value;
-                        } else {
-
-                            $this->iteration++;
-                            $value->setId($flowBD[$key . "_id"]);
-                            if ($innerrecursif)
-                                $object_array[$key] = $this->findByIdDbal($value);
-                            else
-                                $object_array[$key] = $value;
-                        }
-
-                        $this->instanciateVariable($object);
-                        break;
-                    }
-                } elseif (is_array($value)) {
-                    if ($collection)
-                        $object_array[$key] = $object->__hasmany(strtolower(get_class($value[0])));
-                    else
-                        $object_array[$key] = $value;
-
-                    break;
-                } else {
-                    if ($k2 == $key2 || $key == $key2) {
-                        if (is_array($flowBD[$key2])) {
-                            //dv_dump($flowBD[$key2]);
-                            $object_array[$key] = $flowBD[$key2];
-                        } else {
-                            $object_array[$key] = $flowBD[$key2];
-                        }
-
-                        break;
-                    }
-                }
-            }
-        }
-
-        $object_array["dvinrelation"] = true;
-
-        return $object_array;
-    }
-
-    /**
-     *
-     * @param type $flowBD les données de la bd extrait par PDO avec le parametre PDO::FETCH_NAMED
-     * @param type $object the instance of the entity
-     * @param Boolean $collection
-     * @param Boolean $recursif weither or not the requeste should go deeper in finding entity relation.
-     * @return type
-     */
-    private function djoin($flowBD, $object, $collection = false, $recursif = true)
-    {
-
-        if (!is_array($flowBD)) {
-            return null;
-        }
-
-        if ($this->object->dvtranslate) {
-            $flowBD = (object)$flowBD;
-            $this->getLangValues($flowBD, $this->object->dvtranslated_columns);
-            $flowBD = (array)$flowBD;
-        }
-
-        $object_array = $this->orm($flowBD, $object, 0, $recursif, $collection);
-
-        return Bugmanager::cast((object)$object_array, get_class($object));
-    }
+    // ETAPE 8.4 (v8.1) : inarray4()/orm()/djoin() retires - leur seul appelant,
+    // __findOne() (lui-meme retire), a ete remplace par __findOneRow()/dbrow()
+    // dans findByIdDbal(). $iteration/$limit_iteration (proprietes ci-dessus,
+    // et QueryBuilder::first()) n'avaient plus aucun lecteur une fois la
+    // recursion d'orm() deja retiree en ETAPE 8.2 - supprimes avec le reste.
 
     public $hasrelation = false;
     public $objectKeyValue = [];

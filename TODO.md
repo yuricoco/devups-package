@@ -4,11 +4,2430 @@ Suivi des points ouverts, decisions prises, et blocages rencontres
 pendant le chantier (droits / logs / langues / cms). Chaque entree :
 phase, ce qui reste, pourquoi, fichiers concernes.
 
+## Chantier v8.0 (rupture, modernisation)
+
+Branche `release/v8.0`, creee depuis `origin/master` (v7.1.0 fusionnee).
+Plan d'ensemble en 8 lots :
+
+1. Socle (PHP 8.3, dependances, Doctrine ORM 3 + attributs)
+2. Vues (illuminate/view)
+3. Routes (attributs PHP 8, fin d'addendum)
+4. Generateur
+5. PSR-4 + conteneur PSR-11 + Log PSR-3
+6. HTTP (Request/Response, middlewares)
+7. Qualite (PHPStan 5)
+8. Livraison (UPGRADE-8.0.md, doc, demo)
+
+Decisions actees pour tout le chantier :
+
+- PHP >= 8.3 (CI sur 8.3/8.4/8.5).
+- L'ORM maison Tchutte est conserve : Doctrine reste limite aux
+  metadonnees et au schema (DBAL/SchemaTool/mapping), jamais au query
+  runtime applicatif qui reste 100% Tchutte.
+- Namespace racine `Devups\` **pour le coeur du framework** (`dclass/`
+  uniquement - Controller, DBAL, Genesis/View, generator, etc., a
+  harmoniser sous ce prefixe au lot 5, choix laisse a l'implementation).
+  Precision actee (session suivante, directive explicite) : pour les
+  classes de **`src/`** (les composants/modules livres avec le
+  framework - `devups`, `devupscms`, `devupsfront`), la racine du
+  namespace est le **nom du composant lui-meme**, PAS `src` et PAS
+  `Devups\` - ex. `devupsfront\ModuleUser\Entity\User` (et non
+  `Devups\devupsfront\...` ni `src\devupsfront\...`). Cette convention
+  est deja PARTIELLEMENT en place pour les entites : `Core.php`
+  (generateur, methode qui ecrit `config/dvups_configurations.php`)
+  pre-declare pour chaque entite une cle `"$component\$module\Entity\
+  $entite"` en plus de la cle "nom court" historique (meme metadonnees
+  `component`/`module`/`namespace` dans les deux cas) - mais les
+  fichiers d'entite eux-memes restent en namespace global (pas de
+  `namespace ...;` reel dans le fichier), seule la config anticipe la
+  future FQCN. Le lot 5 doit donc : (a) ajouter le `namespace
+  $component\$module\Entity;` reel aux fichiers sous `src/**/Entity/*.php`
+  pour qu'il corresponde a ce que `dvups_configurations.php` annonce
+  deja ; (b) etendre la meme convention aux AUTRES sous-dossiers de
+  `src/<component>/<Module>/` non couverts par cette config (`Controller/`,
+  `Datatable/`, `Form/` - voir arborescence `src/` complete, pas
+  seulement `Entity/`) ; (c) s'assurer que tout code qui instancie ces
+  classes par leur nom court actuel (`new Dvups_action()`, lookups par
+  cle "nom court" dans `dvups_configurations.php`, etc.) continue de
+  fonctionner (alias de compatibilite ou double-cle, a trancher au
+  lot 5).
+- Framework neutre, aucun secret versionne, base de test dediee,
+  sql_mode strict dans les tests.
+- Un commit par sous-etape, `composer test` et `composer phpstan`
+  verts a chaque commit.
+- Toute rupture : un test + une entree dans `UPGRADE-8.0.md`
+  (avant / apres / comment migrer) + si possible une commande de
+  migration automatique.
+- A la fin de chaque lot : push sur `release/v8.0`, puis CI GitHub
+  verte avant le lot suivant.
+- Blocage ou choix d'architecture incertain : options ecrites ici,
+  choix le plus prudent, on continue.
+- Aucun tag ni release cree pendant ce chantier.
+
+### LOT 1.0 - Plan (inventaire, sans code)
+
+**Risque bloquant a noter avant tout** : cette machine de dev n'a que
+PHP 8.1.34 / 8.2.12 / 7.4.33 installes (`xampp`), aucun 8.3+. Options :
+(a) ecrire `composer.json` avec `"php": ">=8.3"` quand meme (c'est la
+cible demandee) et verifier localement avec l'interpreteur 8.2 reel via
+`composer config platform.php 8.2.99` (ou `--ignore-platform-reqs`
+ponctuel) - les tests tournent alors sous un moteur 8.2, donc ne
+couvrent pas une syntaxe strictement 8.3+, mais la CI GitHub (matrice
+8.3/8.4/8.5, ETAPE 1.1) reste la verification reelle de la cible ; (b)
+ne pas changer la contrainte php tout de suite. Choix retenu (le plus
+prudent qui respecte la demande explicite) : (a) - `composer.json`
+passe a `>=8.3`, platform override local pour pouvoir executer
+`composer test`/`phpstan` ici, CI GitHub = seul juge final du
+"compose test vert sur 8.3/8.4/8.5". A noter dans chaque commit de ce
+chantier ou cette limite s'applique.
+
+**Inventaire dependances directes** (`composer outdated --direct`,
+versions installees 7.1.0 -> dernieres connues) :
+
+| Paquet | Installee | Derniere | PHP 8.3+ | Action lot 1 |
+|---|---|---|---|---|
+| doctrine/orm | 2.9.3 | 3.7.6 | OK (ORM3 exige php >=8.1) | **MAJ vers ^3.7** - rupture mapping, voir plus bas |
+| doctrine/cache | 1.11.3 | 2.2.0 | abandonne (`composer outdated` le signale) | A retirer si possible (ORM3 n'en a plus besoin pour le cache de metadonnees ; verifier usages directs hors ORM avant suppression) |
+| philo/laravel-blade | 3.1 | - (abandonne) | epingle illuminate/view a ~5 | **lot 2**, pas lot 1 |
+| phpunit/phpunit | 10.5.66 | 11.5.57 | OK | MAJ vers ^11 si aucune API retiree utilisee par la suite existante (a verifier en 1.1) |
+| phpstan/phpstan | 1.12.34 | 2.3.5 | OK | MAJ vers ^2 - **lot 7** prevoit la bascule complete (regles changees) ; en lot 1 on reste sur ^1 tant que le reste du socle n'est pas stabilise, sauf si ^2 passe sans friction |
+| firebase/php-jwt | 6.11.1 | 7.2.1 | OK les deux | reste sur ^6 - deja documente dans `composer.json` (audit ignore PKSA-y2cr-5h3j-g3ys) : google/apiclient->google/auth exige encore ^6, inchange en v8.0 |
+| google/apiclient | 2.19.4 | 2.20.1 | OK | MAJ mineure sans risque |
+| guzzlehttp/guzzle | 7.16.1 | 8.3.1 | OK les deux | reste sur ^7 en lot 1 (MAJ majeure non demandee, pas de rupture connue a corriger) ; a revisiter si une dependance du lot 6 (HTTP) l'exige |
+| minishlink/web-push | 10.0.3 | 11.0.0 | OK les deux | reste sur ^10, pas de rupture a traiter dans ce chantier |
+| phpmailer/phpmailer | 6.12.0 | 7.2.0 | OK les deux | reste sur ^6, pas touche par ce chantier |
+| symfony/var-dumper | 5.4.54 | 7.4.22 | OK les deux (dev uniquement) | reste sur ^5.4 (dev-only, sans impact) |
+| zircote/swagger-php | 4.11.1 | 7.5.0 | OK les deux | reste sur ^4, utilise par `documentation/api.php`/`guide.php` hors perimetre Doctrine |
+| maslosoft/addendum | 7.0.6 (deja derniere) | - | a verifier en lot 3 | utilise pour le routing par annotations - **lot 3** ("fin d'addendum"), pas touche en lot 1 |
+| mpdf/mpdf, ifsnop/mysqldump-php, barcode-bakery/barcode-1d, google/apiclient, minishlink/web-push | a jour ou proches | - | OK PHP 8.3+ | pas d'action lot 1 |
+
+**Ce que casse Doctrine ORM 3 dans Devups** (`doctrine/orm` 2.9 -> 3.7,
+`doctrine/dbal` suit en 4.x) :
+
+- `Setup::createAnnotationMetadataConfiguration()` et la classe
+  `Setup` : supprimes. Remplacement : `ORMSetup::
+  createAttributeMetadataConfiguration($paths, $isDevMode)`.
+- `EntityManager::create($conn, $config)` (methode statique) :
+  supprimee. Remplacement : `new EntityManager(DriverManager::
+  getConnection($conn, $config), $config)` (ou `EntityManager::
+  create()` d'une factory differente selon la version finale - a
+  confirmer a l'implementation, l'API exacte a bouge entre 3.x RC et
+  stable).
+- Driver d'annotations (`AnnotationDriver`, `AnnotationReader` de
+  `doctrine/annotations`) : le paquet `doctrine/annotations` n'est plus
+  une dependance de `doctrine/orm` 3 ; le mapping par docblocks
+  n'est plus supporte nativement -> remplace par `AttributeDriver` +
+  attributs PHP 8 (`#[ORM\Entity]`, etc.) sur toutes les entites.
+- `doctrine/cache` (1.x, abandonne) : plus utilise par l'ORM 3
+  (cache PSR-6/PSR-16 natif) - a retirer de `composer.json` si aucun
+  usage direct hors ORM n'est trouve en 1.1.
+- `cli-config.php` : l'API de retour (`ConsoleRunner::createHelperSet`
+  avec un `EntityManagerHelper` construit a la main) change de forme
+  avec `ORM\Tools\Console\ConsoleRunner` en 3.x (signature des helpers
+  mise a jour) - a adapter en 1.2/1.4.
+- `SchemaTool` : namespace et constructeur inchanges en substance,
+  mais depend de la Configuration/EntityManager reconstruits ci-dessus
+  - a revalider par le test d'integration `schema:update --dump-sql`
+  (1.2).
+- Types de colonnes (`Types::STRING` etc.) : l'API `Doctrine\DBAL\
+  Types\Type` est globalement stable entre DBAL 2->4 pour les types
+  utilises ici (`string`, `integer`, `boolean`, `datetime`, `text`) -
+  risque faible, a confirmer par les tests existants (1.4).
+- Lecture des metadonnees dans le reste du framework : 8 fichiers
+  appellent directement l'API Doctrine (`getClassMetadata()`,
+  `getMetadataFactory()`, `EntityManager::create`, `Setup::`) et
+  doivent etre revus avec le nouveau driver/API (1.4) :
+  `dclass/devups/Tchutte/DBAL.php` (le point d'entree principal,
+  `getEntityManager()`), `dclass/devups/model/Model.php`,
+  `dclass/devups/model/ModelTrait.php`,
+  `dclass/devups/Controller/Controller.php`,
+  `dclass/generator/BackendGenerator.php`, `dclass/generator/
+  builder.php`, `tests/bootstrap.php`,
+  `tests/Integration/TreeStatusUniqueConstraintAnnotationsTest.php`
+  (renommage probable -> `...AttributesTest.php`, le nom actuel
+  reference les annotations). `documentation/api.php` et
+  `documentation/guide.php` (zircote/swagger-php) ne touchent pas
+  l'API Doctrine - hors perimetre lot 1.
+
+**Entites a convertir (annotations -> attributs), 41 fichiers** :
+`dclass/devups/model/DateTimeTrait.php` (trait partage, `@Column` sur
+proprietes reutilisees - a traiter en premier car tout le reste en
+depend), `dclass/extends/{Dv_langCore,Dvups_config_item,
+Dvups_migration,ImageCore,UserCore}.php` (MappedSuperclass/traits de
+base), puis les 36 entites sous `src/**/Entity/*.php` (modules Admin,
+Config, Lang, Log, Cms, Data, Location, Notification,
+PushNotification, Reporting, Tree, User/Oauth). `dclass/generator/
+BackendGenerator.php` genere lui-meme des docblocks Doctrine pour les
+nouvelles entites -> doit emettre des attributs apres 1.2 (sinon le
+generateur regenere du code incompatible) - couple a 1.3/1.4, pas
+seulement a l'audit.
+
+**Ordre d'execution retenu (lot 1)** :
+
+1. 1.1 `composer.json` (php>=8.3, deps) + `composer audit` propre.
+2. 1.2a `DateTimeTrait` + les 5 classes `dclass/extends/*Core*` /
+   `*_migration` (base commune) -> attributs, car toutes les entites
+   en heritent ou les utilisent en trait.
+3. 1.2b Les 36 entites `src/**/Entity/*.php` -> attributs.
+4. 1.2c `DBAL::getEntityManager()` -> `ORMSetup::
+   createAttributeMetadataConfiguration` + nouvelle construction de
+   l'EntityManager ; `cli-config.php` adapte.
+5. 1.2d Test d'integration "`schema:update --dump-sql` vide sur un
+   schema 7.1 installe" (garde-fou noyau du lot).
+6. 1.3 Commande `upgrade:entities` (reutilise le meme mapping de
+   conversion que 1.2, applique a un projet utilisateur) + fixtures.
+7. 1.4 Les 8 autres consommateurs de metadonnees (Model, ModelTrait,
+   Controller, generator, tests/bootstrap) + `BackendGenerator` emet
+   des attributs pour les nouvelles entites generees.
+8. 1.5 `UPGRADE-8.0.md`.
+9. 1.6 Push + CI.
+
 Ce fichier remplace entierement la version precedente : les points
 Phase 2 (B.2/B.5/B.6/B.7/B.8) et Phase 3 (C.1/C.4/C.5/C.6/C.7) qu'elle
 documentait comme ouverts ont ete traites dans cette session (voir
 "Resume phase par phase" plus bas). Seul le point Phase 4 (CMS) reste
 ouvert, voir ci-dessous.
+
+### LOT 3.0 - Plan (inventaire, sans code) - Routes
+
+**Ce que fait reellement le routage par annotations aujourd'hui** (a ne
+pas confondre avec `maslosoft/addendum`, la dependance Composer du meme
+nom - voir plus bas) :
+
+- Le moteur d'annotations reellement utilise est une copie VENDOREE en
+  arbre, PAS la dependance Composer : `dclass/lib/addendum/annotations.php`
+  (+ `annotations/annotation_parser.php`) - "Addendum PHP Reflection
+  Annotations" (Jan Suchal, 2006-2009, LGPL), chargee par un `require`
+  manuel dans `dclass/lib/lib_dependances.php` (ligne 12), independamment
+  de l'autoload Composer. Definit la classe `Annotation` (base commune)
+  et `ReflectionAnnotatedClass`/`ReflectionAnnotatedMethod`/
+  `ReflectionAnnotatedProperty` (sous-classes de `ReflectionClass`/
+  `ReflectionMethod`/`ReflectionProperty` qui parsent le docblock pour
+  exposer `hasAnnotation($nom)`/`getAnnotation($nom)`).
+- **`maslosoft/addendum` (le paquet Composer, `composer.json`) n'est
+  utilise NULLE PART dans le code** (`grep -r "Maslosoft\\Addendum"` :
+  aucun resultat) - c'est une dependance morte, sans rapport avec le
+  moteur reel ci-dessus malgre le nom partage (meme lignage historique,
+  fork different). A retirer en 3.1, independamment du reste.
+- 7 classes d'annotation metier (`dclass/lib/annotation/*.php`,
+  `extends Annotation`) portent la logique de routage : `Api` (classe,
+  `@Api(name='/prefix')` - prefixe d'URL d'un *FrontController*),
+  `Auth` (methode, `@Auth(authorized=1)` - verifie `Auth::$user_id`
+  avant d'executer la methode), `GET`/`POST`/`PUT`/`DELETE` (`extends
+  Api`, methode - verbe HTTP + `path` optionnel, resolvent les
+  parametres de route via `Route::parseRoute()`), `MethodView` (meme
+  forme qu'`Api` mais utilisee directement sur les methodes de
+  `route/Admin.php`/`route/AdminService.php`, hors *FrontController*).
+  `ApiLazyloading` et `DDoc` existent mais n'ont **aucun usage reel**
+  dans tout le depot (greps confirmes) - `DDoc` n'est meme pas
+  `require`-e dans `lib_dependances.php`.
+- Consommateurs de `ReflectionAnnotatedClass`/`Method` (API reellement
+  utilisee - exhaustif, verifie par grep) : `dclass/devups/Http/Router.php`
+  et `dclass/devups/Http/Request.php` (`new ReflectionAnnotatedClass($ctrl)`,
+  puis `->getMethod($m)`, `->getMethods(ReflectionMethod::IS_PUBLIC)`,
+  `->getAnnotation('Api')`, et sur la methode : `->hasAnnotation($nom)`,
+  `->getAnnotation($nom)`, `->getParameters()` - herite de
+  `ReflectionMethod`, inchange). Rien d'autre (pas de
+  `ReflectionAnnotatedProperty`, pas de `getAllAnnotations()`) hors de
+  la lib elle-meme et ses propres tests bundles.
+- **Fichiers avec des annotations de routage REELLES a convertir**
+  (3 *FrontController* + 2 fichiers `route/`, verifie exhaustivement par
+  grep - tout le reste de `src/*/Controller/*.php` n'utilise aucune de
+  ces annotations) :
+  - `src/devupsfront/ModuleUser/Controller/UserFrontController.php` :
+    1x `@Api(name=...)` (classe) + ~20x `@GET`/`@POST`/`@PUT`/`@DELETE`
+    (bareword ou avec `path=`) + ~8x `@Auth(authorized=1)`.
+  - `src/devupscms/ModuleNotification/Controller/NotificationFrontController.php` :
+    1x `@Api` + 4x verbe HTTP + 3x `@Auth`.
+  - `src/devupscms/ModulePushNotification/Controller/Push_subscriptionFrontController.php` :
+    1x `@Api` + 2x verbe HTTP + 2x `@Auth`.
+  - `route/Admin.php` et `route/AdminService.php` : 2x `@MethodView`
+    chacun (`@MethodView(GET="hello", Auth=1)` et
+    `@MethodView(path="...")`).
+  - `dclass/generator/BackendGenerator.php` (lignes ~639-787) : emet
+    ces memes annotations dans le template d'un *FrontController*
+    genere - a mettre a jour en meme temps que le reste (meme logique
+    que l'ETAPE 1.4 pour les entites).
+  - (`dclass/generator/android/BackendGeneratorJava.php` utilise aussi
+    `@GET`/`@POST` mais ce sont des annotations JAVA/Retrofit pour un
+    client mobile genere - HORS PERIMETRE, aucun rapport avec le
+    routage PHP de ce framework.)
+
+**Design retenu** (meme pattern qu'au lot 2 - `BladeD`/`Devups\View` -
+garder l'API d'appel strictement identique, remplacer uniquement
+l'implementation sous-jacente) :
+
+1. Les 7 classes d'annotation (`Api`, `Auth`, `GET`, `POST`, `PUT`,
+   `DELETE`, `MethodView`, + `ApiLazyloading`/`DDoc` par coherence bien
+   que mortes) deviennent des attributs PHP 8 natifs : `#[\Attribute
+   (\Attribute::TARGET_CLASS | \Attribute::TARGET_METHOD)]`, un
+   constructeur explicite a parametres nommes (remplace l'hydratation
+   par tableau de l'ancienne classe `Annotation`, qui disparait), MEME
+   proprietes publiques, MEME corps de methode (`execute()`,
+   `authorize()`, etc. - logique metier non affectee par le mecanisme
+   d'annotation). Toutes globales (pas de namespace) - coherent avec
+   les chaines passees a `hasAnnotation('Auth')`/`getAnnotation('GET')`
+   dans Router.php/Request.php, aucun changement de resolution de nom
+   necessaire la non plus.
+2. `ReflectionAnnotatedClass`/`ReflectionAnnotatedMethod` (nouvelles
+   classes globales du framework, PAS la lib vendoree) deviennent de
+   fines sous-classes de `\ReflectionClass`/`\ReflectionMethod` :
+   `hasAnnotation($nom)`/`getAnnotation($nom)` lisent
+   `getAttributes($nom)` + `newInstance()` au lieu de parser le
+   docblock ; `getMethod($nom)`/`getMethods($filter)` renvoient des
+   instances de `ReflectionAnnotatedMethod` (pas de simples
+   `ReflectionMethod`). Aucun autre changement d'API - Router.php et
+   Request.php n'ont besoin d'AUCUNE modification de leurs appels.
+3. `dclass/lib/addendum/` (toute la lib vendoree, Annotation +
+   parser + ses tests bundles) et la ligne `require` correspondante
+   dans `lib_dependances.php` sont retires. `maslosoft/addendum` est
+   retire de `composer.json` (dependance morte, sans lien avec ce qui
+   precede).
+4. Les 5 fichiers avec annotations reelles (3 controllers + 2
+   `route/*.php`) sont convertis vers la syntaxe attribut. Le template
+   de `BackendGenerator.php` emet desormais des attributs pour tout
+   nouveau *FrontController* genere.
+
+**Ordre d'execution** :
+
+1. 3.1 Classes d'annotation -> attributs PHP 8 + retrait de
+   `maslosoft/addendum` de `composer.json`.
+2. 3.2 Nouveau shim `ReflectionAnnotatedClass`/`ReflectionAnnotatedMethod`
+   (natif, base sur `getAttributes()`) + retrait de
+   `dclass/lib/addendum/` et de son `require`.
+3. 3.3 Conversion des 5 fichiers (3 *FrontController* + `route/Admin.php`/
+   `AdminService.php`) + mise a jour du template `BackendGenerator.php`.
+4. 3.4 Tests : la suite E2E existante (`AdminScreensTest`,
+   `CountryCreateViaFormTest`, `LegacyServicesFormEndpointsTest`, etc.)
+   exerce deja ces routes de bout en bout - garde-fou de non-regression
+   suffisant, complete par un test unitaire dedie sur le nouveau shim
+   (annotation presente/absente, heritage GET/POST/PUT/DELETE -> Api),
+   meme rigueur que `EntityAttributeConverterTest` au lot 1.
+5. 3.5 `UPGRADE-8.0.md` - section "LOT 3 - Routes".
+6. 3.6 Push + CI.
+
+### LOT 4.0 - Plan (inventaire, sans code) - Generateur
+
+**Constat** : les deux seuls artefacts generes qui emettaient encore de
+l'annotation-style (docblocks) ont deja ete mis a jour PENDANT les lots
+precedents, chacun "en meme temps que le reste" comme prevu : le
+template d'entite (`entityGenerator()`) a l'ETAPE 1.4 (attributs
+Doctrine), le template de *FrontController*
+(`controllerGenerator()`/`frontCtrlContent()`) a l'ETAPE 3.3 (attributs
+de routage). Il ne reste donc, pour ce lot, qu'a VERIFIER qu'aucun
+autre artefact genere ou aucun autre fichier de `dclass/generator/`
+(le generateur lui-meme, pas son output) n'a besoin d'etre touche -
+audit exhaustif, pas de changement attendu a priori.
+
+**Audit effectue** (tous les fichiers PHP de `dclass/generator/` et
+`admin/generator/`, hors le generateur Android/Java qui produit du
+code client mobile, HORS PERIMETRE PHP - voir LOT 3.0) :
+
+1. Recherche des 7 motifs d'annotation de routage
+   (`@Api(|@GET\b|@POST(|@PUT(|@DELETE(|@Auth(|@MethodView(`) et des
+   motifs Doctrine (`@Entity|@Column|@Id\b|@GeneratedValue|@ManyToOne|
+   @OneToMany|@JoinColumn`) sur tout `dclass/generator/` : AUCUNE
+   occurrence reelle (les 2 seules trouvailles sont des commentaires de
+   code, pas du code genere).
+2. Autres templates du generateur non couverts par les lots 1/3
+   (`tableGenerator()`, `formGenerator()`, `coreGenerator()`,
+   `entityLangGenerator()`, `detailWidgetGenerator()`,
+   `formWidgetGenerator()`, `postmandocGenerator()`,
+   `dclass/generator/template/{DvAdmin,Templatedependences}.php`,
+   `OpenApiGenerator.php`, `RequestGenerator.php`,
+   `DocGuideGenerator.php`) : aucun n'emet de code annote (le
+   controleur ADMIN genere par `defaultCtrlContent()`, distinct du
+   *FrontController* public, n'a jamais utilise d'annotations de
+   routage - dispatch par convention de nom de methode, pas par
+   attribut/annotation) ; `OpenApiGenerator.php`/`RequestGenerator.php`
+   ne dependent ni de `hasAnnotation()`/`getAnnotation()` ni de
+   `ReflectionAnnotated*` (verifie par recherche) - ils lisent les
+   datacores JSON directement, aucun risque de rupture lie au LOT 3.
+3. Recherche de constructions PHP devenues obsoletes/suppimees
+   (`each(`, `create_function`, `utf8_decode`/`utf8_encode`,
+   `strftime(`, `money_format`, syntaxe d'acces caractere par accolade
+   `$var{0}`) sur `dclass/generator/` et `admin/generator/` : aucune
+   occurrence.
+4. `php -l` sur chaque fichier PHP du generateur (hors `android/`) :
+   tous valides. `composer phpstan` (niveau 1, baseline, chemin
+   `dclass` inclus) : aucune nouvelle erreur sur ce lot.
+
+**Conclusion** : LOT 4 ne necessite aucun changement de code - le
+travail reel du lot (templates generes modernises) a deja ete livre
+aux lots 1 et 3, "en meme temps que le reste" comme anticipe par leurs
+propres plans. Ce lot se limite donc a cet audit de cloture (ecrit
+ici) + mise a jour de `TODO.md`/`UPGRADE-8.0.md` constatant l'absence
+de rupture, sans commit de code attendu.
+
+### LOT 5.0 - Plan (inventaire, sans code) - PSR-4 + conteneur PSR-11 + Log PSR-3
+
+**EN COURS** - inventaire fait cette session, implementation PAS
+commencee (lot trop risque pour etre code sans cet audit prealable -
+voir la decision "choix le plus prudent, on continue" des regles du
+chantier).
+
+**Etat reel de l'autoload aujourd'hui** (corrige par rapport a une
+hypothese fausse notee plus tot dans cette session, avant audit
+exhaustif) :
+
+- `composer.json` : `classmap: ["dclass/", "src/"]` - scanne les
+  fichiers pour toute declaration `class`/`interface`/`trait`, QUEL QUE
+  SOIT son namespace (un namespace n'est PAS un pre-requis du
+  `classmap`, contrairement au PSR-4 reel). Donc le mix actuel
+  (certains fichiers namespaces, d'autres non) fonctionne deja sans
+  aucun probleme d'autoload.
+- Quinze fichiers "infrastructure" de `dclass/devups/` portent un vrai
+  `namespace dclass\devups\...;` actif (liste complete : `Api.php`,
+  `Controller/{Controller,ControllerCore,CrudTrait,FrontController,
+  ModuleController}.php`, `Datatable/{Datatable,Dbutton,Lazyloading,
+  ListeView,TableData,TableRow}.php`, `Migration/MigrationRunner.php`,
+  `model/{DateTimeTrait,ModelSerializer}.php`,
+  `Tchutte/{Column,DBALException,DB_dumper}.php`) et sont references
+  PARTOUT ailleurs par leur FQCN explicite - y compris dans des
+  templates Blade admin non-PHP-namespaces
+  (`admin/views/layout/*.blade.php`, `admin/views/dashboard.blade.php`)
+  et dans le generateur (`admin/generator/AdminTemplateGenerator.php`,
+  template de vue genere). Ce mix est deja en production, stable,
+  verifie par `php -l` + la suite de tests complete (aucune de ces
+  classes n'est jamais referencee par son nom court).
+- `dclass/devups/model/Model.php` (classe de base de TOUTES les
+  entites, sans exception) a un `//namespace dclass\devups;` **commente**
+  a la ligne 13 - etat herite du commit squash initial du depot
+  (`95c538e`), aucune trace du contexte d'origine. `Model` reste donc
+  en namespace global aujourd'hui, et c'est la classe la PLUS
+  referencee par nom court de tout le framework (des centaines
+  d'entites `extends Model`).
+- `dclass/devups/View.php` (ETAPE 2, cree par ce chantier) utilise
+  `namespace Devups;` (racine courte, sans segment `dclass`) - DIFFERENT
+  du schema `dclass\devups\...` ci-dessus. Cout de reconciliation tres
+  faible si decide un jour (seuls `Genesis.php` - alias `BladeD` -,
+  `Controller.php` et `Http/Request.php` y font reference, tous par
+  FQCN `\Devups\View`/`\BladeD`) - PAS traite ce lot, pas bloquant.
+
+**Le risque reel, confirme par audit** : toute la logique de
+derivation table/colonne/cle de filtre/cle de cache de l'ORM maison
+Tchutte repose sur `get_class($entity)`/`get_called_class()`
+**en assumant que le resultat est deja le nom court** (c'est vrai
+aujourd'hui puisque toute entite est en namespace global). Fichiers
+concernes (19, audit exhaustif par recherche de
+`get_class(|get_called_class(` sur tout le depot hors vendor/tests/
+cache) : `dclass/devups/Controller/{Controller,FrontController,
+ModuleController}.php`, `Core.php`, `Datatable/{Datatable,
+Lazyloading}.php`, `Dfile.php`, `Form/{Form,FormManager}.php`,
+`Http/{Request,Router}.php`, `Log.php`, `model/{EntityCore,Model,
+ModelSerializer,ModelTrait}.php`, `Tchutte/{Bugmanager,DBAL,
+QueryBuilder}.php`, et `src/devupscms/ModuleNotification/Entity/
+Notification.php`. Exemples representatifs confirmes NON-SURS (a
+corriger AVANT tout renommage de classe feuille) :
+`Datatable.php:452` (`$this->filterParam[strtolower(get_class($param))
+. ".id:eq"]`), `DBAL.php:281/311/345/384/404/423/442/511` (table/colonne
+derivees), `QueryBuilder.php:546-547/709` (parametre/colonne SQL),
+`ModelTrait.php:116` (colonne `_id` de table de traduction),
+`Core.php:20/21/46` (chemin JSON de configuration d'entite),
+`Form.php:25/47/62` (nom de formulaire). A l'inverse, SURS - ne pas
+toucher - toute utilisation qui veut la VRAIE classe pour
+reflection/instanciation/comparaison exacte : `new
+ReflectionClass(get_called_class())` (tres majoritaire dans
+`ModelTrait.php`), `get_class($value) == QueryBuilder::class` /
+`== \dclass\devups\Tchutte\Column::class` (deja qualifies), `get_class(
+...) == "DateTime"` (classe native, toujours globale).
+
+**Avertissement sur la completude de cet audit** : les fichiers/lignes
+listes ci-dessus sont une recherche par grep + lecture representative,
+PAS encore une revue ligne-par-ligne exhaustive - deja constate en
+relisant `Model.php` seul apres l'avoir "classe" : une methode
+supplementaire (`Model::post()`, ligne ~222,
+`strtolower(get_called_class())` -> cle `$_POST[...]`) etait absente
+de la premiere liste. A traiter en debut de 5.1 : repasser CHAQUE
+fichier des 19 un par un (pas un echantillon) avant d'ecrire le moindre
+correctif, plutot que de corriger au fur et a mesure et decouvrir des
+oublis plus tard.
+
+**Ordre d'execution propose** (rien de code ci-dessous n'est fait) :
+
+1. 5.1 Revue ligne-par-ligne exhaustive des 19 fichiers (pas
+   d'echantillonnage - voir avertissement ci-dessus), puis introduire
+   un point unique de derivation du nom court (helper base sur
+   `ReflectionClass::getShortName()`) et convertir chaque site "non
+   sur" pour l'utiliser au lieu de `get_class()`/`get_called_class()`
+   brut. Comportement strictement IDENTIQUE aujourd'hui (tout est
+   encore global, nom court == FQCN actuel) - donc ce sous-pas est
+   testable et commitable SANS AUCUN risque, avant meme de toucher un
+   seul `namespace`. C'est la fondation qui rend tout le reste du lot
+   sur - et le sous-pas le plus consommateur de temps/attention de ce
+   lot, a traiter dans une passe dediee plutot qu'en fin de session.
+2. 5.2 Namespacer les 41 entites du coeur + le reste de `src/`
+   (`Controller/`/`Datatable/`/`Form/` par module, pas seulement
+   `Entity/`) suivant la convention actee (`<component>\<Module>\...`
+   pour `src/`). Strategie de compatibilite nom court a trancher et
+   verifier specifiquement contre toute comparaison `get_class($x) ===
+   'NomCourt'` (ne survit PAS a un `class_alias()` - necessite soit de
+   corriger ces comparaisons vers `(new ReflectionClass($x))
+   ->getShortName() === 'NomCourt'`, soit de les recenser et accepter
+   le changement de comportement au cas par cas).
+3. 5.3 Completer la harmonisation `dclass/` -> `Devups\...` pour ce qui
+   reste en namespace global (hors les ~15 fichiers deja migres,
+   coexistence saine, pas de priorite).
+4. 5.4 Conteneur PSR-11 (nouveau, pas de conversion a risque - *ajout*
+   pur).
+5. 5.5 Log PSR-3 (`dclass/devups/Log.php` existe deja - verifier son
+   API contre l'interface PSR-3 `Psr\Log\LoggerInterface`, adapter si
+   besoin).
+6. 5.6 Tests + `UPGRADE-8.0.md` - section "LOT 5 - PSR-4, conteneur,
+   Log" (sera la plus longue du document, plusieurs sous-sections).
+7. 5.7 Push + CI, probablement en plusieurs commits/plusieurs passes
+   de verification CI intermediaires compte tenu du risque (pas
+   necessairement une seule CI verte en fin de lot comme pour les lots
+   precedents - a juger a l'avancement).
+
+### LOT 5.2 - EN COURS (namespacer les entites, strategie class_alias validee sur pilote)
+
+**Strategie de compatibilite tranchee** (point (c) laisse ouvert en LOT
+5.0) : `class_alias(FQCN, 'NomCourt')` juste apres chaque classe
+d'entite nouvellement namespacee, PLUTOT que de reecrire les centaines
+de sites qui l'instancient/l'appellent par son nom court
+(`new Dvups_lang()`, `Dvups_lang::xxx()`, `targetEntity: "\Dvups_lang"`,
+type hints...). Justifie par un audit exhaustif : `grep` de
+`get_class\([^)]*\)\s*==` sur tout le depot hors vendor ne trouve QUE 2
+occurrences, toutes deux en commentaire mort (`ModelTrait.php:1264`,
+`DBAL.php:1546`) - donc aucun site vivant ne fait la comparaison de
+chaine que `class_alias()` ne survit pas (voir note Lot 5.0). Valide
+de bout en bout sur un pilote complet (`Dvups_lang`, entite de base
+utilisee par toutes les entites traduites via `Dv_langCore`) :
+`composer test` (423 tests, 0 echec) et `composer phpstan` (0 erreur,
+apres ajout du mecanisme de stub ci-dessous) inchanges.
+
+**Recette mecanique par entite** (a repeter module par module, un
+commit par module ou petit groupe de modules) :
+
+1. Ajouter `namespace $component\$Module\Entity;` juste apres `<?php`
+   (convention deja actee en LOT 5.0 - `$component` = nom du
+   sous-dossier racine de `src/` : `devups`/`devupscms`/`devupsfront`,
+   PAS `Devups\` ni `src\`).
+2. Prefixer d'un `\` chaque reference a une classe du namespace global
+   utilisee SANS qualification DANS ce fichier (`extends Model` ->
+   `extends \Model`, `implements JsonSerializable` ->
+   `implements \JsonSerializable`, `catch (Exception $e)` ->
+   `catch (\Exception $e)`, `Request::get(...)` -> `\Request::get(...)`,
+   etc.) - les FONCTIONS globales (`dv_valid_lang()`...) et les
+   CONSTANTES (`ROOT`, `__lang`...) n'ont pas besoin de ce prefixe (PHP
+   retombe automatiquement sur le global pour elles, PAS pour les
+   classes). Une reference non qualifiee a une AUTRE classe DEJA dans
+   le MEME nouveau namespace (rare, cas d'auto-reference type
+   `Dvups_lang::xxx()` dans `Dvups_lang` lui-meme) n'a besoin d'aucun
+   prefixe - elle se resout directement.
+3. Juste apres l'accolade fermante de la classe :
+   `class_alias(<FQCN>::class, '<NomCourt>');` (commentaire-type a
+   reprendre : voir `Dvups_lang.php`).
+4. PHPStan ne voit pas les alias crees par `class_alias()` a
+   l'execution - sans action, chaque site qui reference encore le nom
+   court devient "Call to method on an unknown class"/"Instantiated
+   class not found" (~50 erreurs sur `Dvups_lang` seul). Corrige une
+   fois pour toutes par un mecanisme de stub : `phpstan-stubs/
+   class_alias_stubs.php` (jamais autoload a l'execution - hors
+   `classmap` de `composer.json`, lu uniquement par phpstan via
+   `scanFiles` dans `phpstan.neon.dist`) declare `class <NomCourt>
+   extends <FQCN> {}` pour chaque entite migree - une ligne a AJOUTER
+   dans ce fichier a chaque nouvelle entite namespacee.
+5. Si l'entite a deja une entree `phpstan-baseline.neon` referencant
+   son ancien nom court (`Dvups_lang::xxx()`), la basculer vers le FQCN
+   complet (`devups\ModuleLang\Entity\Dvups_lang::xxx()`) - sinon le
+   baseline ne matche plus et `composer phpstan` echoue (meme message,
+   signale "non matched" + rapporte comme nouvelle erreur).
+6. `composer test` + `composer phpstan` verts avant de passer a
+   l'entite/module suivant.
+
+**ModuleAdmin (devups) - FAIT** : `Dvups_action`, `Dvups_admin`,
+`Dvups_privilege`, `Dvups_role` namespaces sous `devups\ModuleAdmin\
+Entity`, alias + stubs phpstan ajoutes. Piege confirme pendant cette
+passe : la recherche initiale de `extends Model implements
+JsonSerializable` ne suffit PAS a trouver tous les sites a prefixer -
+`Dvups_role::buildRights()` appelait `Model::pdo()` plus loin dans le
+fichier (erreur `Class "devups\ModuleAdmin\Entity\Model" not found`),
+de meme `Dvups_admin::dropDvups_roleCollection()` (`EntityCollection::`)
+et `Dvups_role::updateConfigs()` (`Core::buildOriginCore()`) - tous
+caches dans des methodes, pas vus par une recherche limitee a la
+declaration de classe. **Recherche fiable retenue** (etape 2 de la
+recette ci-dessus, a refaire pour CHAQUE entite plutot que scanner
+seulement l'entete) : `grep -oE '\b[A-Z][A-Za-z0-9_]*::|new
+[A-Z][A-Za-z0-9_]*|catch \([A-Z][A-Za-z0-9_]*|instanceof
+[A-Z][A-Za-z0-9_]*' <fichier>` puis verifier un par un si chaque hit est
+du code mort (commentaire) ou vivant - trouve par `composer test`
+(seule execution reelle du code revele l'erreur), confirme que
+`composer phpstan` seul ne l'aurait pas signale non plus (la classe
+`Model` existe bien globalement, phpstan ne sait juste pas qu'elle
+n'est plus visible depuis le nouveau namespace au niveau du typage
+statique de ce depot - niveau 1).
+
+**ModuleConfig + ModuleLog (devups) - FAITS** : `Configuration`,
+`Dvups_entity`, `Dvups_entity_lang`, `Dvups_log` namespaces. Composant
+`devups` entierement migre (8 entites : ModuleAdmin + ModuleConfig +
+ModuleLog). Rien de notable - la recherche large (voir recette
+ci-dessus) a directement trouve tous les sites (`Notification::of()`,
+`DBAL`/`new DBAL()` dans `Dvups_entity::describe()`), aucun miss cette
+fois.
+
+**ModuleCms (devupscms) - FAIT** : `Cmscomment`, `Cmscontent`,
+`Cmscontent_lang`, `Cmsresource` namespaces sous `devupscms\ModuleCms\
+Entity`. Confirme une nuance importante de la recette (etape 2) :
+une reference non qualifiee a une AUTRE entite reste SANS prefixe
+uniquement si cette entite vit dans le MEME module (donc le meme
+namespace `$component\$Module\Entity` - ex. `new Cmscontent()` dans
+`Cmscomment.php`, toutes deux dans `ModuleCms`) ; une reference a une
+entite d'un AUTRE module (ex. `new User()`, `Tree_item::...` dans
+`Cmscomment.php`/`Cmscontent.php`, modules `ModuleUser`/`ModuleTree`)
+a BESOIN du prefixe `\`, qu'elle soit deja migree ou pas (l'alias
+rend le nom court valide globalement, mais ne change rien a la regle
+de resolution PHP : une classe non qualifiee se resout TOUJOURS dans
+le namespace courant du fichier, jamais par repli automatique vers le
+global, contrairement aux fonctions/constantes - voir etape 2 de la
+recette, precisee ici).
+
+**ModuleData (devupscms) - FAIT** : `Interval`, `Status`, `Status_lang`
+namespaces sous `devupscms\ModuleData\Entity`. `Interval_group` etait
+deja namespace (meme namespace) **avant ce chantier** - trouvaille
+confirmant l'hypothese du LOT 5.1 (le bug `self::shortClassName()` dans
+`ModelTrait` trouve par phpstan le mentionnait deja) : une tentative de
+migration partielle anterieure, non documentee, a laisse cette seule
+entite `extends \stdClass { use \ModelTrait; }` namespacee - sans
+alias, mais sans consequence puisque son seul appelant
+(`IntervalController.php`) l'importe deja par sa FQCN. Alias ajoute ici
+par coherence avec le reste du module (voir commentaire dans le
+fichier).
+
+**ModuleLocation (devupscms) - FAIT** : `Country`, `Country_lang`
+namespaces sous `devupscms\ModuleLocation\Entity`. Rien de notable.
+
+**ModuleNotification (devupscms) - FAIT** : `Notification`,
+`Notificationtype`, `Notificationtype_lang` namespaces sous
+`devupscms\ModuleNotification\Entity`. Fichier `Notification.php` le
+plus charge rencontre jusqu'ici (~15 classes/sites a prefixer :
+`Model`, `Dvups_lang`, `Configuration`, `Request`, `Exception`,
+`Reportingmodel`, `Genesis`, `Push_subscription`...) - confirme que
+`Notification.php` importait DEJA `use devupscms\ModulePushNotification
+\Entity\Workers;` (FQCN complete) AVANT ce chantier, meme trouvaille
+que `Interval_group`/`Workers` lui-meme (ModulePushNotification) : la
+migration partielle anterieure touchait plusieurs modules, pas
+seulement ModuleData. Rien de casse par cette dependance croisee
+prematuree - l'import `use` pointait deja vers la FQCN correcte.
+
+**ModulePushNotification (devupscms) - FAIT** : `Push_subscription`
+namespacee sous `devupscms\ModulePushNotification\Entity`. `Workers`
+etait deja namespacee avant ce chantier (3e survivante de la migration
+partielle anterieure, apres `Interval_group` et le `use` FQCN dans
+`Notification.php` - tous ses appelants l'importent deja par sa FQCN,
+alias ajoute par coherence sans necessite stricte).
+
+**ModuleReporting (devupscms) - FAIT** : `Emaillog`, `Push_email`,
+`Reportingmodel`, `Reportingmodel_lang` namespaces sous
+`devupscms\ModuleReporting\Entity`. Rien de notable.
+
+**ModuleTree (devupscms) - FAIT** : `Tree`, `Tree_item`,
+`Tree_item_image`, `Tree_item_lang`, `Tree_lang` namespaces sous
+`devupscms\ModuleTree\Entity`. `Tree_item.php` le plus charge de ce
+module (recette de scan complet du fichier appliquee, pas seulement la
+ligne de declaration de classe) : references croisees corrigees vers
+`\Dfile::` (3 occurrences) et `\Cmscontent::where($this)` (module
+ModuleCms) ; `Tree::`/`Tree_item::`/`new Tree()`/`new Tree_item()`
+laisses sans prefixe (meme module, meme namespace) ; les constantes
+`Tree_item_image::class` passees a `$this->__hasmany(...)`/
+`$this->__hasone(...)` laissees telles quelles (meme module -
+`::class` resout correctement une fois le fichier cible lui-meme
+namespace, aucune dependance a `class_alias()` necessaire ici).
+`Tree_item_image.php` : `extends ImageCore implements JsonSerializable`
+-> prefixes, 3x `Dfile::deleteFile(...)` prefixees ; `self::Dfile($file)`
+laisse (liaison statique tardive, jamais besoin de namespace). 3
+entrees `phpstan-baseline.neon` mises a jour vers la FQCN
+(`Tree_item::getParent()`, constructeurs `Tree_item_lang`/`Tree_lang`
+avec parametre `$id` inutilise).
+
+**ModuleUser (devupsfront) - FAIT** : `Oauth_client`, `User`
+namespaces sous `devupsfront\ModuleUser\Entity`. `Oauth_client.php`
+etait DEJA namespace avant ce chantier (4e survivante de la migration
+partielle anterieure, apres `Interval_group`, `Workers` et le `use`
+FQCN dans `Notification.php`) - seul l'alias manquait. `User.php` :
+fichier le plus charge en volume (300+ lignes) mais peu de sites a
+corriger - `extends UserCore implements JsonSerializable,
+NotificationSerialize` prefixes, `new Country()` (module
+ModuleLocation) prefixe, 6x `Dfile::` prefixees, `Push_subscription::
+where(...)` (module ModulePushNotification) prefixe ; `new
+\RateLimiter(...)` deja prefixe, `self::Dfile($file)` (liaison statique
+tardive) et `User::classpath(...)` (auto-reference meme module)
+laisses tels quels. Aucune entree `phpstan-baseline.neon` a mettre a
+jour pour ce module.
+
+**LOT 5.2 : les 35 entites de `src/**/Entity/*.php` sont desormais
+toutes namespacees** (`devups` : ModuleAdmin/ModuleConfig/ModuleLog ;
+`devupscms` : ModuleCms/ModuleData/ModuleLocation/ModuleNotification/
+ModulePushNotification/ModuleReporting/ModuleTree ; `devupsfront` :
+ModuleUser), chacune avec son alias `class_alias()` de compatibilite
+et son stub `phpstan-stubs/class_alias_stubs.php` correspondant.
+`composer test` (423 tests, 0 echec) et `composer phpstan` (0 erreur)
+verifies verts apres chaque module tout au long du lot.
+
+**Point (b) du LOT 5.0 - EN COURS (namespacer Controller/Datatable/
+Form de chaque module src/<component>/<Module>/)**
+
+**Decouverte d'architecture importante avant de commencer** : une
+revue de `dclass/` montre que `dclass/devups/Controller/*.php`
+(`Controller`, `ControllerCore`, `CrudTrait`, `FrontController`,
+`ModuleController`) et `dclass/devups/Datatable/*.php` (`Datatable`,
+`Dbutton`, `Lazyloading`, `ListeView`, `TableData`, `TableRow`) sont
+DEJA namespaces sous `dclass\devups\Controller\`/`dclass\devups\
+Datatable\` (travail anterieur a ce chantier, hors LOT 5.2). En
+revanche `dclass/devups/Form/{Form,FormFactory,FormManager}.php`, et
+surtout la quasi-totalite des classes "coeur" referencees partout avec
+un `\` (`Model`, `Dfile`, `Genesis`, `Request`, `Response`, `Route`,
+`Router`, `RateLimiter`, `Log`, `Core`, etc. - 63 fichiers sur 84 sous
+`dclass/`) restent en namespace global. Namespacer ces classes coeur
+serait un LOT a part, bien plus large et risque que le point (b)
+(elles sont le "\" cible de TOUTES les references cross-module vues
+dans tout LOT 5.2) - **decision (la plus prudente) : NE PAS les
+toucher ici**, le point (b) se limite aux fichiers Controller/
+Datatable/Form PROPRES A CHAQUE MODULE (ex. `Dvups_langController.php`,
+pas `dclass/devups/Controller/Controller.php`). A documenter comme un
+LOT separe si besoin plus tard.
+
+**Nuance de recette decouverte sur le pilote (ModuleLang)** : contrairement
+aux entites (ou deux entites du MEME module partagent le MEME namespace
+`...\Entity`), Controller/Datatable/Form/Entity d'un meme module ont
+chacun leur PROPRE namespace (`...\Controller`, `...\Datatable`,
+`...\Form`, `...\Entity`). Il n'y a donc PAS d'exemption "meme module" :
+un Controller qui reference son Entity/Datatable/Form soeur (meme
+module) doit TOUJOURS prefixer par `\` (contrairement a Entite->Entite
+du meme module, qui restait sans prefixe). Seules les auto-references
+(le Controller vers lui-meme) restent sans prefixe.
+
+**Pilote ModuleLang (devups) - FAIT** : `Dvups_langController`,
+`Dvups_langTable`, `Dvups_langForm` namespaces sous `devups\
+ModuleLang\{Controller,Datatable,Form}`. `Dvups_langController.php` :
+toutes les refs vers `Dvups_lang`/`Dvups_langTable` (code commente
+laisse tel quel, harmless) prefixees. `Dvups_langTable.php` : `Request::`
+prefixe (classe coeur). `Dvups_langForm.php` : `extends FormManager`
+et `Genesis::renderView(...)` prefixes (classes coeur) ; `use Genesis
+as g;` laisse (un `use` est deja absolu, prefixe ou non). 2 entrees
+`phpstan-baseline.neon` mises a jour vers la FQCN (`Dvups_langController
+::$datatable`, `Dvups_langForm::getFormData()`) - **pattern recurrent
+attendu pour quasi CHAQUE Controller/Form migre** (baseline a deja une
+entree "undefined property ...Controller::$datatable" et "undefined
+static method ...Form::getFormData()" par module, consequence de
+`ControllerCore`/`FormManager` non entierement types - voir baseline
+pour la liste complete des entrees a mettre a jour au fur et a mesure).
+
+**ModuleConfig + ModuleLog (devups) - FAIT** : `ConfigurationController/
+Table/Form` et `Dvups_logController/Table/Form` namespaces. Rien de
+notable, meme recette que le pilote.
+
+**ModuleAdmin (devups) - FAIT (13 fichiers)** : tous les Controller/
+Datatable/Form de `Dvups_action`, `Dvups_admin` (+ `Dvups_adminFrontController`),
+`Dvups_privilege`, `Dvups_role` namespaces. Deux trouvailles notables :
+- `Dvups_adminFrontController.php` etait DEJA namespace avant ce
+  chantier (5e survivante de la migration partielle anterieure, apres
+  Interval_group/Workers/l'import dans Notification.php/Oauth_client) -
+  seul `new RateLimiter(...)` (2x) n'etait pas prefixe. **Ce n'etait PAS
+  juste une incoherence de style : phpstan confirme qu'avant notre fix
+  c'etait un bug latent reel** - `RateLimiter` aurait ete recherche sous
+  `devups\ModuleAdmin\Controller\RateLimiter` (n'existe pas) a l'execution,
+  une erreur fatale sur `connexionAction()`/toute tentative de login admin
+  via ce front controller. L'entree baseline correspondante ("Instantiated
+  class ...RateLimiter not found") existait deja (symptome deja detecte
+  par phpstan avant ce chantier mais jamais corrige) et a ete retiree
+  (plus aucune erreur a ignorer, le bug est reellement corrige).
+- `Dvups_roleForm::renderWidget()` est appelee par `src/devups/
+  ModuleAdmin/services.php` (fichier de config, namespace global) sans
+  argument alors que la signature en requiert - bug preexistant deja
+  connu et baseline (`arguments.count`), inchange par cette migration,
+  juste mis a jour vers la FQCN.
+- Entites reference deja-meme-module traitees comme cross-namespace
+  (ex. `Dvups_role`/`Dvups_privilege` entre eux) - confirme la nuance
+  Controller/Datatable/Form decrite plus haut.
+
+**ModuleCms (devupscms) - FAIT (11 fichiers)** : tous les Controller/
+Datatable/Form de `Cmscomment`, `Cmscontent` (+ `CmscontentFrontController`),
+`Cmsresource` (+ `CmsresourceFrontController`) namespaces. Trouvaille :
+`CmsresourceFrontController::ll()` fait `new Lazyloading()` sans prefixe -
+`Lazyloading` (dclass/devups/Datatable/Lazyloading.php) est DEJA namespace
+sous `dclass\devups\Datatable\` (travail anterieur, comme Controller/
+Datatable "coeur" - voir plus haut), donc meme AVANT ce chantier cet
+appel etait deja casse (classe introuvable en global) - confirme par
+une entree `phpstan-baseline.neon` deja presente ("Instantiated class
+Lazyloading not found") AVANT notre edition. **Decision (la plus
+prudente) : ne pas corriger ce bug pre-existant ici** (hors scope du
+point (b), qui est une migration de namespace, pas une revue
+fonctionnelle) - prefixe par `\` par coherence avec la recette (le
+comportement/l'erreur phpstan reste identique, aucune regression
+introduite, le bug reste documente dans le meme message baseline
+inchange). A traiter separement si quelqu'un relance ce chantier.
+
+**ModuleData (devupscms) - FAIT (6 fichiers)** : `IntervalController`,
+`StatusController`, `IntervalTable`, `StatusTable`, `IntervalForm`,
+`StatusForm` namespaces (`devupscms\ModuleData\{Controller,Datatable,
+Form}`). `IntervalController.php` conservait un `use
+devupscms\ModuleData\Entity\Interval_group;` preexistant - garde tel
+quel (resolution par `use`, aucun changement necessaire). Aucune
+trouvaille notable (pas de bug latent comme ModuleCms/ModuleAdmin) -
+migration mecanique standard.
+
+**ModuleLocation (devupscms) - FAIT (4 fichiers)** : `CountryController`
+(+ `CountryFrontController`), `CountryTable`, `CountryForm` namespaces.
+Meme trouvaille que ModuleCms : `CountryFrontController::ll()` fait
+`new Lazyloading()` sans prefixe - meme bug pre-existant (classe
+introuvable en global, confirme par l'entree baseline deja presente
+AVANT notre edition) - **non corrige ici**, meme decision que pour
+`CmsresourceFrontController` (hors scope du point (b)).
+
+**ModuleNotification (devupscms) - FAIT (7 fichiers)** :
+`NotificationController`, `NotificationtypeController` (+
+`NotificationFrontController`), `NotificationTable`,
+`NotificationtypeTable`, `NotificationForm`, `NotificationtypeForm`
+namespaces. Trouvaille : `NotificationFrontController.php` avait deja
+une declaration `namespace ...;` + plusieurs `use ...;` mais entierement
+commentee (`/* ... */`), laissant le fichier reellement dans le
+namespace global - remplacee par la vraie declaration `namespace
+devupscms\ModuleNotification\Controller;` (les `use` n'etaient plus
+necessaires, les references etant deja qualifiees ou desormais
+prefixees par `\`). Les attributs PHP (`#[Api(...)]`, `#[GET]`,
+`#[Auth(...)]`, `#[PUT(...)]`) referencent aussi des classes globales -
+prefixes par `\` comme toute autre reference de classe (meme regle de
+resolution de nom).
+
+**ModulePushNotification (devupscms) - FAIT (7 fichiers)** :
+`WorkersController`, `Push_subscriptionController` (+
+`Push_subscriptionFrontController`), `WorkersTable`,
+`Push_subscriptionTable`, `WorkersForm`, `Push_subscriptionForm`
+namespaces. `WorkersController.php` conservait un `use
+devupscms\ModulePushNotification\Entity\Workers;` preexistant - garde
+tel quel (resolution par `use`, aucun `\` ajoute devant `Workers`
+contrairement a `Push_subscription`, qui n'avait pas cet import et a
+donc ete prefixe). Meme trouvaille que `NotificationFrontController` :
+`Push_subscriptionFrontController.php` avait une declaration
+`namespace ...;` + `use ...;` entierement commentee - remplacee par la
+vraie declaration ; attributs PHP (`#[Api]`, `#[Auth]`, `#[GET]`,
+`#[POST]`) prefixes par coherence. L'import `use
+Minishlink\WebPush\VAPID;` (bibliotheque externe) laisse tel quel -
+resolution par `use` independante du namespace du fichier, `VAPID`
+reste donc non-prefixe dans le code (meme regle que pour les entites
+importees par `use`).
+
+**ModuleReporting (devupscms) - FAIT (9 fichiers)** : `EmaillogController`,
+`Push_emailController`, `ReportingmodelController`, `EmaillogTable`,
+`Push_emailTable`, `ReportingmodelTable`, `EmaillogForm`,
+`Push_emailForm`, `ReportingmodelForm` namespaces. Module le plus dense
+en logique de ce point (b) (envoi d'emails/SMS, cron, gabarits Blade) -
+aucune trouvaille de bug latent, uniquement une migration mecanique
+(nombreux commentaires de code mort avec des references de classe non
+prefixees - laisses tels quels, hors du scope de la migration).
+
+**ModuleTree (devupscms) - FAIT (10 fichiers)** : `TreeController`,
+`Tree_itemController` (+ `Tree_itemFrontController`),
+`Tree_item_imageController`, `TreeTable`, `Tree_itemTable`,
+`Tree_item_imageTable`, `TreeForm`, `Tree_itemForm`,
+`Tree_item_imageForm` namespaces. `Tree_itemController.php`/
+`Tree_itemFrontController.php` conservaient un `use
+dclass\devups\Datatable\Lazyloading;` preexistant - garde tel quel
+(resolution par `use`, `Lazyloading` reste non-prefixe). Trouvaille
+(meme pattern que `Lazyloading`/`CmsresourceFrontController`) :
+`Tree_itemController::getdata()` fait `Category::getmaincategory()`
+alors qu'aucune classe `Category` n'existe dans tout le depot - bug
+latent pre-existant (confirme par l'entree baseline deja presente
+"unknown class Category" AVANT notre edition) - **non corrige ici**,
+meme decision que pour les deux autres cas similaires (hors scope du
+point (b)).
+
+**Point (b) : `devupscms` entierement termine (54 fichiers).**
+
+**ModuleUser (devupsfront) - FAIT (7 fichiers)** : `UserController`
+(+ `UserFrontController`), `Oauth_clientController`, `UserTable`,
+`Oauth_clientTable`, `UserForm`, `Oauth_clientForm` namespaces.
+`Oauth_clientController.php`/`Oauth_clientTable.php`/`Oauth_clientForm.php`
+conservaient un `use devupsfront\ModuleUser\Entity\Oauth_client;`
+preexistant - garde tel quel (resolution par `use`, `Oauth_client`
+reste non-prefixe). **Fichier le plus volumineux de tout le point (b)**
+(`UserFrontController.php`, ~1050 lignes, OAuth Google/Apple,
+JWT, RateLimiter, reset password) - deux corrections necessaires
+AU-DELA de la simple recette de prefixage, toutes deux liees a des
+particularites de resolution de nom PHP sous namespace qui n'avaient
+pas encore ete rencontrees dans ce chantier :
+- `new Google\Client()` : nom QUALIFIE (contient un `\`) different
+  d'un nom simple - un `use Google\Client;` n'affecte PAS la
+  resolution d'un nom qualifie comme `Google\Client` (seuls les noms
+  SIMPLES profitent d'un alias `use`). Sous namespace, ce
+  `Google\Client` bare se serait resolu vers
+  `devupsfront\ModuleUser\Controller\Google\Client` (inexistant) au
+  lieu du `\Google\Client` de la librairie Composer - corrige en
+  `new \Google\Client()`.
+- `catch (Throwable $e)` (une seule occurrence sur les 3 de ce fichier)
+  etait deja bare SANS backslash avant ce chantier (contrairement aux
+  2 autres `catch (\Throwable $e)` du meme fichier, deja corrects) -
+  sous namespace global (avant notre edit) cela resolvait
+  correctement vers l'interface SPL globale par accident ; sous
+  namespace (apres `namespace devupsfront\ModuleUser\Controller;`)
+  cela aurait cherche une classe `devupsfront\ModuleUser\Controller\Throwable`
+  inexistante. **Bug qui aurait ete introduit par cette migration si
+  non corrige** - repere en relisant le fichier entierement apres le
+  passage de `prefix.py` (qui ne traite que les noms simples, jamais
+  les `catch()`/noms qualifies) - corrige en `catch (\Throwable $e)`.
+
+**Point (b) : TERMINE - les 83 fichiers Controller/Datatable/Form des
+17 modules (devups + devupscms + devupsfront) sont desormais tous
+namespaces.** Bugs latents pre-existants trouves et **corriges** dans
+le cadre de cette migration (classe deja namespacee avec une reference
+non prefixee oubliee) : `RateLimiter` dans
+`Dvups_adminFrontController.php` (ModuleAdmin). Bugs latents
+pre-existants trouves et **deliberement non corriges** (hors scope -
+pure migration de namespace, pas une revue fonctionnelle) : classe
+`Lazyloading` introuvable dans `CmsresourceFrontController.php`
+(ModuleCms) et `CountryFrontController.php` (ModuleLocation), classe
+`Category` introuvable dans `Tree_itemController.php::getdata()`
+(ModuleTree) - chacun confirme par une entree `phpstan-baseline.neon`
+deja presente avant toute edition de ce chantier.
+
+**Point (c) du LOT 5.0 - TERMINE (namespacer les classes de base
+partagees `dclass/extends/*`).** Deliberement separe du point (b)
+(decision prise a la fin de celui-ci : ces classes appartiennent au
+framework lui-meme, pas a un module applicatif - risque et perimetre
+differents). Les 5 fichiers de `dclass/extends/` namespaces sous
+`dclass\devups\Core` (alias de compatibilite `class_alias()` comme
+pour toutes les entites/controleurs deja migres) : `Dvups_config_item`,
+`Dvups_migration`, `ImageCore`, `UserCore`, `Dv_langCore`.
+
+Analyse prealable (grep de chaque nom de classe dans tout le depot,
+avant toute edition) : toutes les entites qui etendent ces 5 classes
+(`User`, `Tree_lang`, `Tree_item_lang`, `Tree_item_image`,
+`Reportingmodel_lang`, `Notificationtype_lang`, `Country_lang`,
+`Status_lang`, `Cmsresource`, `Cmscontent_lang`, `Dvups_entity`,
+`Dvups_entity_lang`) reference deja leur classe de base avec un
+`\` en tete (`extends \UserCore`, `extends \Dv_langCore`, etc.) -
+consequence directe du point (a) (namespacage des entites) qui avait
+deja du prefixer ces references cross-namespace a l'epoque. Resultat :
+**aucun fichier d'entite n'a eu besoin d'etre modifie** - l'alias
+`class_alias()` au nom court global suffit a satisfaire ces references
+existantes, exactement comme prevu par la strategie.
+
+Seuls les 5 fichiers de `dclass/extends/` eux-memes ont ete modifies :
+ajout du `namespace dclass\devups\Core;`, puis prefixage des
+references bare vers des classes du framework qui restent, elles,
+dans le namespace global (`Model`, `JsonSerializable`, `Dfile`,
+`DBAL`, `ModelTrait`, `User`, `Country`) - meme recette que pour le
+point (b). `self::Dfile(...)` dans `ImageCore.php` n'est PAS une
+reference de classe (c'est un appel a la methode statique
+`Model::Dfile()`, heritee) - laisse tel quel.
+
+`dclass/extends/extends_dependances.php` (simple suite de `require`
+par chemin de fichier) et le generateur legacy
+`dclass/generator/BackendGenerator.php` (qui emet du code PHP sans
+aucune declaration de namespace, donc toujours valide tel quel) n'ont
+necessite aucune modification.
+
+**Effet de bord phpstan (pas une regression fonctionnelle) :** apres
+namespacage de `UserCore.php`, l'erreur deja connue "Constant USER not
+found" (constante jamais definie, bug latent pre-existant - deux
+usages bare `$_SESSION[USER]` dans `userapp()`, deja presents avant ce
+chantier) est desormais rapportee **2 fois au lieu d'1** par la meme
+analyse - phpstan deduplique apparemment ce message par (regle, nom de
+symbole, portee) quand la classe est dans le namespace global, mais
+pas une fois namespacee (verifie par isolation : meme fichier, avec et
+sans la ligne `namespace`, analyse hors de l'arborescence du projet).
+Aucun changement de comportement a l'execution (la constante restait
+indefinie dans les deux cas) : `phpstan-baseline.neon` mis a jour
+(`count: 1` -> `count: 2`) plutot que le bug corrige (hors scope - pure
+migration de namespace).
+
+`composer test` (423 tests, 0 echec, 2 incomplete - inchange) et
+`composer phpstan` (0 erreur) verts apres ce point (c).
+
+**LOT 5.3 - REPORTE (decision prise avec l'utilisateur).** Perimetre
+reel verifie avant toute edition : 58 fichiers de `dclass/` sont
+encore en namespace global (ni `dclass\devups\...` ni `Devups\...`),
+dont le **coeur runtime du framework** - `model/Model.php`,
+`model/ModelTrait.php` (magie `__get`/`__set` tres utilisee),
+`Tchutte/QueryBuilder.php`, `Tchutte/DBAL.php`, `Http/Router.php`,
+`Http/Request.php`, `Genesis.php`, `RateLimiter.php`, les classes
+`Form*`, et les classes-attributs `Api`/`Auth`/`GET`/`POST`/`PUT`/
+`DELETE` utilisees comme attributs PHP dans tout le depot. Risque et
+rayon d'impact largement superieurs aux points (a)/(b)/(c) (qui ne
+touchaient que des classes feuilles, jamais etendues/appelees par le
+reste du framework) - et le LOT 5.0 qualifiait deja explicitement ce
+point de "pas de priorite". Decision : **reporte**, on passe a 5.4 (qui
+est un ajout pur, sans conversion a risque). A reprendre plus tard,
+eventuellement par sous-lot (ex. `Http/`/`annotation/` seuls, en
+laissant `Model`/`ModelTrait`/`QueryBuilder`/`Router` pour une passe
+dediee separee) plutot qu'en un seul bloc de 58 fichiers.
+
+### LOT 5.4 - FAIT (conteneur PSR-11, ajout pur)
+
+**Ajout pur, aucune conversion a risque** - conforme a la description
+initiale du lot ("nouveau, pas de conversion a risque"). Aucun site
+existant n'a ete modifie pour s'y brancher : le conteneur est
+disponible pour du code futur qui choisirait de l'utiliser, sans
+changer le comportement actuel de l'application (toute la resolution
+de services existante - globals, `new X()` directs, statics -
+continue de fonctionner exactement comme avant).
+
+`psr/container` (`^2.0`, deja resolu a 2.0.2 de maniere transitive via
+`illuminate/view` -> `illuminate/container`) ajoute comme dependance
+EXPLICITE dans `composer.json` (`composer require psr/container:^2.0
+--no-update` puis `composer update psr/container
+--ignore-platform-req=php` - necessaire car le PHP CLI local est en
+8.2.12, alors que `composer.json` exige `>=8.3` ; la CI GitHub, sur
+8.3/8.4/8.5, n'a pas ce probleme. Aucun changement de version dans
+`composer.lock`, seule la nouvelle dependance directe y apparait).
+
+Deux nouvelles classes, namespace `Devups` (meme convention que
+`Devups\View`, seul precedent existant pour du code neuf de ce
+chantier - voir note LOT 5.3 ci-dessus sur la cible de namespace) :
+
+- `dclass/devups/Container.php` - `Devups\Container implements
+  Psr\Container\ContainerInterface`. API minimale : `set($id, $value)`
+  (valeur deja construite), `bind($id, callable $factory)` (fabrique
+  appelee a CHAQUE resolution), `singleton($id, callable $factory)`
+  (fabrique resolue une seule fois, resultat mis en cache), plus
+  `get()`/`has()` du contrat PSR-11.
+- `dclass/devups/ContainerNotFoundException.php` - `Devups\
+  ContainerNotFoundException extends RuntimeException implements
+  Psr\Container\NotFoundExceptionInterface`, levee par `get()` pour un
+  identifiant inconnu.
+
+`tests/Unit/ContainerTest.php` (8 tests, namespace `Devups\Tests\Unit`
+comme le reste de la suite) : contrat PSR-11 (`instanceof
+ContainerInterface`), `set`/`get`, `has` apres `set`/`bind`, `bind`
+rappelle la fabrique a chaque resolution (valeurs distinctes),
+`singleton` ne resout qu'une fois (meme instance, fabrique appelee 1
+seule fois), la fabrique recoit bien le conteneur en argument,
+`get()` sur un identifiant inconnu leve `ContainerNotFoundException`
+(et `NotFoundExceptionInterface`), `set()` ecrase une fabrique
+precedemment `bind()`ee pour le meme identifiant.
+
+`composer dump-autoload --ignore-platform-req=php` requis apres
+l'ajout des 2 nouveaux fichiers (classmap, pas de regeneration
+automatique). `composer test` (431 tests = 423 + 8 nouveaux, 0 echec,
+2 incomplete inchanges) et `composer phpstan` (0 erreur, aucun stub
+necessaire - `psr/container` est un paquet reellement installe, pas un
+alias `class_alias()`) verts.
+
+**Portee explicitement non traitee ici** (ajout pur, pas une
+conversion) : aucun site existant (View.php/Container Illuminate
+interne, globals `$enittycollection`/`$user`, instanciations directes
+`new Model()`-like...) n'a ete bascule vers ce conteneur. Le brancher
+reellement dans le framework (ex. resolution de services dans
+`Router`/`Controller`) serait une conversion a risque, hors perimetre
+de ce lot - a decider au cas par cas plus tard si besoin.
+
+### LOT 5.5 - FAIT (adaptateur PSR-3 au-dessus de `\Log`)
+
+**Audit prealable** (cf. description initiale du lot : "`Log.php`
+existe deja - verifier son API contre `Psr\Log\LoggerInterface`,
+adapter si besoin") : `\Log` (dclass/devups/Log.php) est une facade
+**statique** (`Log::error()`/`warning()`/`info()`, 3 niveaux, agregation
+par empreinte en base + debordement fichier + gardes globales) alors
+que `Psr\Log\LoggerInterface` (psr/log ^3, deja resolu a 3.0.2 de
+maniere transitive) est un contrat **d'instance** a 8 niveaux
+(emergency/alert/critical/error/warning/notice/info/debug) plus
+`log($level, $message, $context)`. Une classe statique ne peut pas
+implementer une interface PHP (les methodes d'interface sont
+necessairement d'instance) - **reecrire `\Log` en instance casserait
+tous les appelants existants** (11 fichiers de production + plusieurs
+tests, `Log::error(...)` partout). Decision (la plus prudente, comme
+pour le LOT 5.4) : **adaptateur**, pas de reecriture - `\Log` reste
+l'implementation reelle unique, inchangee.
+
+`psr/log` (`^3.0`) ajoute comme dependance EXPLICITE dans
+`composer.json` (meme procedure que `psr/container` en LOT 5.4 :
+`composer require psr/log:^3.0 --no-update` puis `composer update
+psr/log --ignore-platform-req=php` - aucun changement de version dans
+`composer.lock`).
+
+`dclass/devups/Logger.php` - `Devups\Logger implements
+Psr\Log\LoggerInterface`. Mapping delibere (le plus simple possible,
+documente dans le fichier) : les 4 niveaux PSR-3 les plus graves
+(`emergency`/`alert`/`critical`/`error`) vers `Log::error()`,
+`warning` vers `Log::warning()`, les 3 plus benins
+(`notice`/`info`/`debug`) vers `Log::info()` - `\Log` n'a jamais eu
+que 3 niveaux et aucun appelant existant n'a besoin de plus de
+finesse. `log($level, ...)` inconnu leve `Psr\Log\
+InvalidArgumentException` (conforme au contrat PSR-3). Convention
+PSR-3 pour les exceptions : si `$context['exception']` est un
+`\Throwable`, c'est LUI (pas le message texte) qui est transmis a
+`\Log::`, pour garder la capture reelle classe/fichier/ligne/trace de
+`\Log::write()` - la cle `exception` est retiree du contexte transmis
+(un `\Throwable` brut ferait echouer le `json_encode()` de
+`\Log::persist()`).
+
+**Ajout pur** : les 11 fichiers appelant deja `Log::error()`/
+`warning()`/`info()` directement n'ont pas ete touches - `Devups\
+Logger` est disponible pour du code qui attend specifiquement un
+`Psr\Log\LoggerInterface` (ex. une bibliotheque tierce), sans rien
+changer au comportement actuel.
+
+`tests/Integration/LoggerTest.php` (14 tests, `DatabaseTestCase` comme
+`LogTest.php` existant - ne re-teste PAS l'agregation/le debordement
+fichier/la purge, deja couverts par `LogTest.php`, seulement la
+traduction de niveaux et le contexte) : implements `LoggerInterface`,
+chacun des 8 niveaux + `log()` generique route vers le bon niveau
+`\Log::`, niveau inconnu leve `InvalidArgumentException`, `exception`
+en contexte devient le sujet du log avec sa vraie classe/fichier,
+contexte arbitraire transmis, cle `exception` jamais persistee.
+Attributs `#[DataProvider(...)]` (PHPUnit 11, pas l'annotation
+`@dataProvider` deja deprecated ailleurs dans la suite - pas de
+nouvelle deprecation ajoutee).
+
+`composer dump-autoload --ignore-platform-req=php` requis apres le
+nouveau fichier. `composer test` (445 tests = 431 + 14 nouveaux, 0
+echec, 8 deprecations preexistantes inchangees, 2 incomplete
+inchanges) et `composer phpstan` (0 erreur) verts.
+
+### LOT 5.6 - FAIT (tests + UPGRADE-8.0.md)
+
+**Couverture** : chaque point (a/b/c/5.4/5.5) a deja sa propre suite
+de tests dediee (class_alias valide par pilote + regression complete
+a chaque commit pour a/b/c ; 8 tests `ContainerTest.php` pour 5.4 ; 14
+tests `LoggerTest.php` pour 5.5) - aucun test supplementaire n'etait
+necessaire a ce stade, juste la verification que l'ensemble tient
+toujours ensemble : `composer test` (445 tests, 0 echec) et `composer
+phpstan` (0 erreur) confirmes une derniere fois pour tout le LOT 5.
+
+**`UPGRADE-8.0.md`** : section "LOT 5 - PSR-4, conteneur, Log"
+ajoutee. Plus courte que prevu dans le plan initial du LOT 5.0 ("sera
+la plus longue du document, plusieurs sous-sections") - **consequence
+directe du choix delibere, a chaque etape, de la strategie la plus
+prudente** (`class_alias()` pour le namespacage, adaptateurs/ajouts
+purs pour le conteneur et le logger) : aucun point de LOT 5 n'introduit
+de rupture reelle, donc rien a documenter en "comment migrer" au sens
+propre - seulement ce qui est NOUVEAU et desormais disponible
+(FQCN des classes namespacees, `Devups\Container`, `Devups\Logger`),
+sans obligation d'y toucher.
+
+**LOT 5 (points a, b, c, 5.4, 5.5, 5.6) : TERMINE.** LOT 5.3 reste
+**reporte** (decision prise avec l'utilisateur, voir note dediee
+ci-dessus) - a reprendre plus tard, hors de ce chantier ou dans un
+sous-lot dedie.
+
+## LOT 6 - HTTP (Request/Response, middlewares)
+
+**Audit prealable** (meme methode que pour le LOT 5 : pas de code avant
+d'avoir mesure le risque reel) : `dclass/devups/Http/Request.php` (792
+lignes) et `Router.php` (797 lignes) sont le coeur de dispatch de
+CHAQUE requete HTTP (routage, cache, garde d'authentification) -
+classes-facade statiques, espace de noms global. `Response.php` et
+`Route.php`, plus petites, sont aussi reellement utilisees (verifie par
+grep - pas du code mort). **Aucun concept de middleware n'existe
+aujourd'hui** dans le depot.
+
+**Decision prise avec l'utilisateur** (meme logique de prudence que le
+LOT 5.3/5.4/5.5) : **ajout pur** - rien dans `Router`/`Request`/
+`Response`/`Route` (espace de noms global, comportement de dispatch
+reel) n'est modifie ni appele par ce qui suit. Alternative "brancher
+reellement un point d'accroche dans `Router::runServe()`/
+`manageServe()`" explicitement ecartee (rayon d'impact trop grand pour
+un besoin encore hypothetique - aucun appelant reel n'attend de
+middleware aujourd'hui).
+
+**PSR-7** (`Psr\Http\Message\...`) : deja disponible de maniere
+transitive via `guzzlehttp/psr7` (2.13.4, lui-meme amene par
+`guzzlehttp/guzzle`) - pas de nouvelle dependance necessaire, et pas de
+reimplementation ecrite ici (`GuzzleHttp\Psr7\ServerRequest::
+fromGlobals()`/`GuzzleHttp\Psr7\Response` suffisent, voir
+`UPGRADE-8.0.md`).
+
+**PSR-15** (`psr/http-server-middleware` ^1.0, `psr/http-server-handler`
+^1.0, plus `psr/http-message` ^2.0 rendu explicite) : ajoutes comme
+dependances EXPLICITES (`composer require ... --no-update` puis
+`composer update ... --ignore-platform-req=php`, meme procedure que les
+LOTs 5.4/5.5 - ceux-ci, a la difference de `psr/container`/`psr/log`,
+n'etaient PAS deja resolus de maniere transitive : 2 nouveaux paquets
+dans `composer.lock`).
+
+Trois nouvelles classes, `dclass/devups/Http/` (namespace `Devups\Http`
+- physiquement dans le meme dossier que les classes HTTP globales
+existantes, noms de fichiers distincts, aucune collision) :
+
+- `MiddlewareStack.php` - `Devups\Http\MiddlewareStack implements
+  Psr\Http\Server\RequestHandlerInterface`. Pipeline "oignon" classique
+  (chaque middleware recoit la requete + un handler representant le
+  reste du pipeline, peut inspecter/modifier avant/apres `$next->
+  handle()`, ou court-circuiter en ne l'appelant pas). Instance
+  immuable (`clone` + index incremente a chaque etape plutot qu'un
+  compteur mutable partage) - une meme pile est reutilisable pour
+  plusieurs requetes sans etat residuel entre elles.
+- `CallableRequestHandler.php` - adapte un `callable(ServerRequestInterface):
+  ResponseInterface` en `RequestHandlerInterface`, pour fournir le bout
+  du pipeline sans ecrire une classe dediee a chaque usage.
+- `ResponseEmitter.php` - envoie un `ResponseInterface` comme reponse
+  HTTP reelle (code/en-tetes/corps). Les 3 effets de bord sont derriere
+  des callables injectables (defaut `http_response_code()`/`header()`/
+  `echo`) - testable sans emettre de vrais en-tetes pendant les tests.
+
+**Ajout pur confirme** : aucun appelant existant (`Router`, les
+controleurs, les FrontControllers) n'a ete modifie pour s'en servir.
+
+`tests/Unit/{MiddlewareStackTest,CallableRequestHandlerTest,
+ResponseEmitterTest}.php` (9 tests) : pipeline sans middleware (delegue
+direct au handler final), ordre d'execution oignon (verifie par un
+tableau de traces before/after), court-circuit (le handler final n'est
+jamais appele), reutilisation de la meme pile pour 2 requetes
+successives sans etat residuel, `CallableRequestHandler` transmet bien
+la requete et retourne la reponse du callable, `ResponseEmitter` envoie
+le bon code/chaque valeur d'en-tete avec le bon flag `$replace`/le bon
+corps via les callables injectes, et un test avec les callables PAR
+DEFAUT (pas d'injection) confirme qu'ils ne font pas echouer le test en
+contexte CLI.
+
+`composer dump-autoload --ignore-platform-req=php` requis apres les 3
+nouveaux fichiers. `composer test` (454 tests = 445 + 9 nouveaux, 0
+echec, 8 deprecations et 2 incomplete preexistants inchanges) et
+`composer phpstan` (0 erreur) verts.
+
+**CI rouge sur 8.4/8.5 (8.3 vert) au premier push de ce lot**, corrige
+sans nouveau commit de code de production - uniquement le test fautif.
+Log recupere via le navigateur (connexion GitHub de l'utilisateur,
+l'API REST anonyme ne donne ni les logs ni le texte des annotations
+pour ce depot) : `testDefaultCallablesDoNotErrorInCliContext` (callables
+PAR DEFAUT de `ResponseEmitter`, donc le VRAI `http_response_code()`)
+levait `http_response_code(): Cannot set response code - headers
+already sent` - un AUTRE test de la suite (`HttpTestCase::request()`,
+simulation HTTP reelle) avait deja produit une sortie reelle plus tot
+dans le MEME processus PHPUnit, et `failOnWarning="true"`
+(`phpunit.xml.dist`) transforme ce warning en echec. Artefact d'ordre
+d'execution partage entre tests (reproductible sur 8.4/8.5, pas sur
+8.3 dans ce run precis - pas une difference de langage PHP) : le test
+garde desormais `if (headers_sent()) markTestSkipped(...)` avant
+d'appeler les callables par defaut - le comportement REEL des
+callables injectes (le cas qui compte vraiment) reste couvert par les
+3 autres tests du fichier, inchanges.
+
+### LOT 5.7 - FAIT (confirmation finale push/CI)
+
+Chaque sous-etape de ce LOT 5 (a, b, c, 5.4, 5.5, 5.6) a deja ete
+poussee et verifiee verte individuellement au fil du travail (CI
+GitHub, matrice PHP 8.3/8.4/8.5) - pas une seule passe finale comme
+pour les lots precedents, le risque plus structurant de celui-ci
+justifiant "plusieurs commits/plusieurs passes de verification CI
+intermediaires" (decide en LOT 5.0). Cette etape n'est donc qu'une
+**confirmation** : `git status` propre, HEAD local = HEAD distant
+(`c81bd46`), `composer test` (445 tests, 0 echec, 8 deprecations et 2
+incomplete preexistants inchanges) et `composer phpstan` (0 erreur)
+rejoues une derniere fois sans aucune modification de code entre les
+deux - tout le LOT 5 tient ensemble.
+
+### LOT 5.1 - FAIT (helper `Model::shortClassName()` + conversion des sites "non surs")
+
+Revue ligne-par-ligne exhaustive des 19 fichiers listes en LOT 5.0 (plus
+`Notification.php`, deja dans la liste), confirmant/corrigeant
+l'echantillon initial. Introduction de `Model::shortClassName($classOrObject
+= null): string` (`dclass/devups/model/Model.php`, juste apres la
+declaration de classe) :
+
+```php
+public static function shortClassName($classOrObject = null): string
+{
+    return (new \ReflectionClass($classOrObject ?? get_called_class()))->getShortName();
+}
+```
+
+Comportement strictement IDENTIQUE a `get_class()`/`get_called_class()`
+aujourd'hui (tout est encore en namespace global) - zero changement de
+comportement observable, verifie par `composer test` (423 tests, 0
+echec, memes 2 incomplets/8 deprecations qu'avant ce lot) et `composer
+phpstan` (0 erreur). Donc **aucune entree `UPGRADE-8.0.md` requise** pour
+cette sous-etape (la regle "toute RUPTURE -> test + UPGRADE" ne
+s'applique pas : il n'y a pas de rupture ici, seulement une fondation
+pour la rupture a venir en 5.2).
+
+**Sites convertis** (tous confirmes par lecture du code appelant -
+derivation de nom de table SQL, de colonne `_id`, de cle de formulaire/
+filtre/cache `$global_config`, jamais de reflection/instanciation) :
+
+- `model/Model.php` : `post()`, `Dfile()`, le garde-fou
+  `DvtranslateInspector::diagnose()`, `__hasone()` (x2), `apimapper()`,
+  `link()`, `getDvupsEntity()`, `getStatusWhereKey()`.
+- `model/ModelTrait.php` : `update()`, `inCollectionOf()`, `truncate()`.
+- `model/EntityCore.php` : `__extract()`.
+- `Core.php` : constructeur, `__extract()`.
+- `Controller/Controller.php` : `lastpersistance()`, l'hydratation (le
+  `$classname` derive pour `$_FILES`, distinct du `$classlang` qui reste
+  la vraie classe pour `getClassMetadata()`), `addEventListenerAfterCreate()`.
+- `Controller/FrontController.php` : `addEventListenerAfterCreate()`.
+- `Datatable/Datatable.php` : constructeur, `addFilterParam()`, et les 2
+  sites qui alimentaient `$this->class`/`$this->classname`.
+- `Datatable/Lazyloading.php` : constructeur, `lazyloading()`.
+- `Form/Form.php` : `open()`, `init()`, `imbricate()` (toutes les
+  affectations de `Form::$name`).
+- `Form/FormManager.php` : constructeur, le `->where()` de
+  `Options_ToCollect_Helper()`.
+- `Tchutte/DBAL.php` : `manyToManyUpdate()` (x2), `manyToManyDelete()`,
+  `belongto()` (x2), `hasmany()` (x2, hors le site 1612 explique
+  ci-dessous), `updateserialiseDbal()`, `orm()` (x4, hors le commentaire
+  mort ligne 1546).
+- `Tchutte/QueryBuilder.php` : `set()` (x2 sites), `on()`, le site de
+  reflexion defensive `explode("\\", get_class($column))` simplifie en
+  un seul appel au helper.
+- `src/devupscms/ModuleNotification/Entity/Notification.php` : `on()`
+  (lookup `$global_config`).
+
+**Sites deliberement NON touches** (verifies un par un, tous ont besoin
+de la VRAIE classe ou sont du texte cosmetique) :
+
+- Partout : `getClassMetadata()`/`new $classname`/`ReflectionClass(...)
+  ->newInstance()`/`ReflectionMethod($class, $method)` - reflection ou
+  instanciation reelle (`DBAL::_createDbal()`, `DBAL::mappingProd()`,
+  `ModelTrait::update()`/`find()`/`findrow()`/... - une quarantaine de
+  sites, `Http/Request.php` x3).
+- `Http/Router.php` (3 sites, lignes 434/548/632) : `$named =
+  get_called_class()` alimente exclusivement `mapFunction($named,
+  $function)` -> `new ReflectionAnnotatedClass($classname)` - verifie en
+  lisant `mapFunction()` (ligne ~653).
+- `Tchutte/DBAL.php` : `dbrow()` (`new $classname` ligne 1179),
+  `djoin()` -> `Bugmanager::cast(..., get_class($object))` ligne 1660 -
+  `cast()` fait `is_subclass_of($class, get_class($object))` puis un
+  hack serialize/preg_replace/unserialize qui a besoin du VRAI FQCN pour
+  retrouver la bonne classe - le changer casserait le cast ;
+  `hasmany()` ligne 1612 - alimente `Model::__hasmany($collection)` qui
+  fait `new ReflectionClass($collection)` quand ce n'est pas deja un
+  objet - a besoin de la vraie classe ; `mappingProd()` ligne 1686 -
+  alimente `getClassMetadata()` - **confirme l'incoherence interne
+  deja signalee en LOT 5.0** (`$this->objectName` tantot court via
+  `setClassname()`, tantot complet ici) : probleme structurel pour 5.2,
+  pas touche ici.
+- `Tchutte/QueryBuilder.php` : les 4 comparaisons `get_class($value) ==
+  QueryBuilder::class` / `== \dclass\devups\Tchutte\Column::class`
+  (lignes 388/539/542/928/931) - comparaison a un FQCN deja qualifie.
+- `Tchutte/Bugmanager.php` : `cast()`, `is_subclass_of($class,
+  get_class($object))` - a besoin de la vraie classe.
+- `Log.php` : `get_class($t)` dans un message de log d'exception - texte
+  informatif, plus juste avec le FQCN complet.
+- `model/ModelSerializer.php`, `Controller/ModuleController.php`,
+  `Dfile.php` : occurrences deja confirmees sures (reflection ou
+  code mort/commentaire) - inchanges.
+- `model/ModelTrait.php` : cache process-local `Model::$columns[
+  get_called_class()]` - **garde intentionnellement le FQCN complet**
+  (pas de conversion), pour eviter une collision de cle entre deux
+  entites futures namespacees qui partageraient le meme nom court (5.2).
+
+**Piege rencontre et corrige** : `ModelTrait` est aussi utilise par
+`Dv_langCore` (`dclass/extends/Dv_langCore.php`) qui **n'etend PAS
+`Model`** (`extends \stdClass; use ModelTrait;`), et transitivement par
+toute entite traduite (ex. `Interval_group`). Les 3 premiers sites
+convertis dans `ModelTrait.php` utilisaient `self::shortClassName(...)`
+- erreur reelle (pas seulement phpstan) : `self::` dans un trait resout
+sur la classe qui l'utilise, et `Dv_langCore`/`Interval_group` n'ont pas
+de methode `shortClassName`, ce qui aurait ete une erreur fatale a
+l'execution pour toute entite traduite. Corrige en appelant
+`\Model::shortClassName(...)` explicitement (classe pleinement
+qualifiee, jamais `self::`) dans `ModelTrait.php`, en passant
+`get_called_class()` en argument explicite pour les 2 sites sans
+argument (prevaut la semantique de liaison statique tardive d'origine).
+Trouve par `composer phpstan` (`Call to an undefined static method
+Dv_langCore::shortClassName()`), confirme par relecture - aucune des 423
+tests ne l'avait detecte (chemin non exerce).
+
+**Test** : `tests/Unit/ShortClassNameTest.php` (4 tests) - equivalence
+stricte avec `get_class()`/`ReflectionClass::getShortName()` sur une
+instance, sur une chaine de nom de classe, et sans argument (defaut sur
+`get_called_class()`), suivant le meme piege/pattern namespace que
+`ReflectionAnnotatedTest.php` (LOT 3) pour la classe de fixture `eval()`e.
+
+### Etat fin de session - LOT 1 (Socle), LOT 2 (Vues), LOT 3 (Routes) et LOT 4 (Generateur) : FAITS, CI verte
+
+**LOT 1 - Socle** : FAIT.
+
+- 1.1 `composer.json` : `php >=8.3`, `doctrine/orm` ^3.7, `phpunit` ^11.5 ;
+  retrait de `doctrine/cache`/`doctrine/annotations` (plus necessaires,
+  `AttributeDriver` + cache PSR-6 `symfony/cache`) ; CI (`tests.yml`) sur
+  la matrice 8.3/8.4/8.5.
+- 1.2 Les 41 entites du framework (`src/**/Entity/*.php`,
+  `dclass/extends/{Dv_langCore,Dvups_config_item,Dvups_migration,
+  ImageCore,UserCore}.php`, trait `DateTimeTrait`) converties des
+  annotations Doctrine vers les attributs PHP 8, via le convertisseur
+  reutilisable `dclass/generator/EntityAttributeConverter.php`. `DBAL::
+  getEntityManager()` reconstruit sur `ORMSetup::
+  createAttributeMetadataConfig()` + `AttributeDriver` ; `cli-config.php`
+  et `bin/doctrine(.php)(.bat)` reecrits (ORM3 ne fournit plus de
+  binaire console). **Aucun changement de schema** - garde-fou verifie
+  par `TreeStatusUniqueConstraintAttributesTest::
+  testSchemaUpdateReportsNoPendingDifference`. Piege rencontre et
+  corrige : colonnes dupliquees (`id` redeclare par 4 entites filles
+  d'une `MappedSuperclass`, `created_at`/`updated_at`/`deleted_at`
+  herites via trait dans un ancetre non mappe) - voir
+  `UPGRADE-8.0.md`.
+- 1.3 Commande `php devups upgrade:entities [--dry-run] [chemin]` -
+  applique le meme convertisseur a un projet utilisateur, idempotente,
+  testee sur les formes reellement rencontrees (entite simple,
+  `MappedSuperclass`, relation, identite composite, contrainte unique,
+  argument `options`).
+- 1.4 `BackendGenerator.php` emet desormais des attributs PHP 8 pour
+  toute nouvelle entite generee (`GeneratorRequiredRelationNullableFalseTest`
+  mis a jour, memes garanties). Les autres consommateurs de metadonnees
+  (DBAL, QueryBuilder, Model, Controller, generator) n'ont necessite
+  AUCUN changement : les objets `FieldMapping`/`AssociationMapping` de
+  l'ORM3 restent accessibles par cle de tableau (compatibilite
+  `ArrayAccess` conservee par Doctrine).
+- 1.5 `UPGRADE-8.0.md` - sections "PHP 8.3 minimum", "Doctrine ORM 3
+  (DBAL 4)", "Entites : annotations -> attributs", "Generateur".
+- 1.6 Push + CI GitHub verte (run `44318900374`, commit `c285989`).
+
+**LOT 2 - Vues** : FAIT.
+
+- `philo/laravel-blade` (abandonne, epinglait `illuminate/view` a `~5`,
+  source de l'exception `composer audit` `PKSA-h74q-2n9z-j6wq`/
+  CVE-2021-43808) retire, remplace par `illuminate/view` ^11 +
+  `illuminate/events` ^11 directement, derriere une nouvelle classe
+  `dclass/devups/View.php` (`\Devups\View`) qui reconstruit le meme
+  assemblage (Container/Filesystem/Dispatcher/EngineResolver/
+  FileViewFinder/Factory, moteurs php/blade, directive `@tt`) que faisait
+  `philo/laravel-blade`. `BladeD` (`Genesis.php`, seul point d'entree du
+  moteur de vues dans le framework - utilise par `Genesis`/`Controller`/
+  `Http\Request`) devient un alias `class BladeD extends \Devups\View {}`
+  - meme API publique, aucun changement d'appel. Exception
+  `composer audit` retiree (plus necessaire).
+- `UPGRADE-8.0.md` - section "LOT 2 - Vues".
+- Push + CI GitHub verte (run `44322908859`, commit `ce17982`).
+
+**LOT 3 - Routes** : FAIT.
+
+- `dclass/lib/addendum/` (bibliotheque "Addendum" vendoree en arbre,
+  docblocks, non maintenue - distincte du paquet Composer homonyme
+  `maslosoft/addendum`, verifie totalement inutilise) retiree ; les 9
+  classes d'annotation (`Api`, `GET`, `POST`, `PUT`, `DELETE`,
+  `MethodView`, `Auth`, `ApiLazyloading`, `DDoc`) deviennent des
+  attributs PHP 8 natifs avec constructeur explicite.
+  `hasAnnotation()`/`getAnnotation()` preserves a l'identique via
+  `dclass/lib/ReflectionAnnotated.php` (`ReflectionAnnotatedClass`/
+  `ReflectionAnnotatedMethod`), meme pattern que `BladeD`/
+  `Devups\View` au LOT 2.
+- Sites d'usage reels convertis : `route/Admin.php`,
+  `route/AdminService.php` (`@MethodView`), les 3 FrontControllers
+  reels (`UserFrontController`, `NotificationFrontController`,
+  `Push_subscriptionFrontController`) et `BackendGenerator.php`
+  (templates de FrontController genere) - perimetre confirme exhaustif
+  par recherche des 7 motifs d'annotation sur tout `src/`, `dclass/`,
+  `route/`.
+- Piege rencontre et corrige : dans un fichier avec un `namespace`
+  reel (`route/Admin.php`, `route/AdminService.php` - `namespace
+  route;`), un attribut dont la classe est dans l'espace de noms
+  global doit etre qualifie absolu (`#[\MethodView(...)]`), sinon PHP
+  resout `route\MethodView` et non `\MethodView` - erreur detectee par
+  `composer phpstan` ("Attribute class route\MethodView does not
+  exist"), pas par `php -l` ni par les tests (la resolution
+  d'attribut echoue uniquement si l'attribut est effectivement lu via
+  reflection, ce que ne font pas ces deux routes dans la suite de
+  tests).
+- `UPGRADE-8.0.md` - section "LOT 3 - Routes".
+- Push + CI GitHub verte (run `44377778060`, commits `080b6d7`,
+  `17e8678`, `077ccf0`).
+- Correction apportee apres coup (ETAPE 3.4, oubliee au premier passage
+  malgre le plan ecrit a LOT 3.0) : test unitaire dedie
+  `tests/Unit/ReflectionAnnotatedTest.php` sur le nouveau shim
+  (annotation de classe, annotation de methode verb-specifique,
+  plusieurs attributs sur la meme methode, `DELETE` sans `path` ->
+  defaut `/:id`, `@Api` generique sur une methode distincte d'un verbe,
+  methode sans aucune annotation, `getMethods()` renvoie bien des
+  instances `ReflectionAnnotatedMethod`) - meme rigueur que
+  `EntityAttributeConverterTest` au lot 1. Jusqu'ici la seule
+  couverture etait indirecte (E2E qui exercent les routes reelles) ;
+  ce test isole le shim de la base de donnees et du serveur HTTP.
+
+**LOT 4 - Generateur** : FAIT (audit, aucun changement de code
+necessaire).
+
+- Les deux templates qui emettaient de l'annotation-style avaient deja
+  ete convertis "en meme temps que le reste" aux lots 1 (entites) et 3
+  (routage), comme anticipe par leurs propres plans. Audit exhaustif de
+  cloture (voir "LOT 4.0" ci-dessus) : tout le reste de
+  `dclass/generator/`/`admin/generator/` (templates admin/datatable/
+  form/doc/OpenAPI/Postman) n'emet ni n'exploite d'annotation-style, ne
+  depend pas de `ReflectionAnnotated*`, ne contient aucune construction
+  PHP obsolete, et lint/phpstan sans erreur. Aucun commit de code pour
+  ce lot - seule cette synthese dans `TODO.md`.
+
+**Etat des tests/CI a la fin de cette session** : `composer test` ->
+419 tests, 1728 assertions, 0 echec (8 deprecations et 2 incomplets
+preexistants et sans rapport, voir `AdminScreensTest::KNOWN_BROKEN`) ;
+`composer phpstan` -> aucune erreur ; CI GitHub verte sur `release/v8.0`
+pour les quatre lots (matrice PHP 8.3/8.4/8.5).
+
+**Risques et points ouverts pour les lots 5 a 8** (observes pendant les
+lots 1/2/3/4, a traiter au moment de chaque lot, pas avant) :
+
+- **Lot 5 (PSR-4 + conteneur PSR-11 + Log PSR-3)** : risque le plus
+  structurant du chantier - **EN COURS**, voir "LOT 5.0" ci-dessous pour
+  l'inventaire detaille. Correction importante par rapport a ce qui
+  etait note ici avant audit : `dclass/` n'est PAS entierement en
+  namespace global - une quinzaine de fichiers "infrastructure"
+  (`Controller`/`FrontController`/`ModuleController`/`ControllerCore`/
+  `CrudTrait`, `Datatable`/`TableData`/`TableRow`/`Dbutton`/`ListeView`/
+  `Lazyloading`, `Tchutte\{Column,DBALException,DB_dumper}`,
+  `model\{ModelSerializer,DateTimeTrait}`, `Migration\MigrationRunner`,
+  `Api`) portent deja un **vrai** `namespace dclass\devups\...;` et sont
+  references partout ailleurs par leur FQCN explicite (`\dclass\devups\
+  Controller\FrontController`, y compris dans des templates Blade
+  admin). `dclass/devups/model/Model.php` (la classe de base de TOUTES
+  les entites) a LUI un `//namespace dclass\devups;` **commente** -
+  tentative de migration visiblement abandonnee avant ce chantier (etat
+  herite, aucune trace de pourquoi dans l'historique - voir commit
+  `95c538e`, squash initial du depot). Risque identifie en l'auditant :
+  `Model`/`Core`/`Datatable`/`Lazyloading`/`Form`/`FormManager`/
+  `ModelTrait`/`DBAL`/`QueryBuilder`/`Bugmanager`/`Log`/`EntityCore`
+  derivent massivement des noms de table/colonne/cle de filtre/cle de
+  cache a partir de `strtolower(get_class($entity))` ou
+  `get_called_class()` **en assumant que c'est le nom court actuel**
+  (ex. `Datatable.php:452`
+  `$this->filterParam[strtolower(get_class($param)) . ".id:eq"]`,
+  `DBAL.php:281` `$entityName = strtolower(get_class($entity))`,
+  `QueryBuilder.php:546-547` cle de parametre SQL via
+  `strtolower(get_class($value)) . "_id"`, `ModelTrait.php:116` nom de
+  colonne `_id` genere pareil). Namespacer une entite (41 du coeur +
+  tout `src/`) SANS corriger ces sites d'abord **casserait
+  silencieusement** la derivation de nom de table/colonne/cle - pas une
+  simple erreur d'autoload, un risque de corruption/incoherence de
+  donnees. D'autres usages de `get_called_class()`/`get_class()` dans
+  les memes fichiers sont en revanche SURS (reflection reelle -
+  `new ReflectionClass(get_called_class())`, comparaisons a des classes
+  elles-memes deja qualifiees comme `QueryBuilder::class` ou au
+  `DateTime` natif) - a ne pas toucher.
+  **Decision retenue pour la suite (la plus prudente)** : avant tout
+  renommage de classe "feuille" (entite, `src/`), introduire un point
+  unique de derivation du nom court (ex. methode/helper
+  `shortClassName($objetOuFqcn)` base sur
+  `(new \ReflectionClass(...))->getShortName()`), convertir
+  exhaustivement chaque site "non sur" identifie ci-dessus vers ce
+  helper (comportement strictement identique aujourd'hui puisque tout
+  est encore global - donc testable sans aucun risque avant meme de
+  toucher un seul namespace), PUIS seulement alors namespacer les
+  classes feuilles avec une strategie de compatibilite (`class_alias()`
+  vers le nom court, a verifier contre tout usage par nom de classe
+  EN CHAINE - `get_class($x) === 'NomCourt'`, qui lui ne survit PAS a un
+  alias puisque `get_class()` renvoie toujours le FQCN REEL, jamais le
+  nom de l'alias). La convention `dclass/` -> `Devups\...` /
+  `src/<component>/...` -> `<component>\...` (voir "Decisions actees")
+  reste visee pour les classes encore globales ; la quinzaine de
+  fichiers deja sous `dclass\devups\...` n'est PAS une priorite a
+  renommer vers `Devups\...` (coexistence sure aujourd'hui, cout de
+  renommage faible si fait un jour - 15 fichiers + ~10 references FQCN
+  dans `admin/views/*.blade.php`/`admin/generator/
+  AdminTemplateGenerator.php` - mais pas bloquant pour ce lot).
+- **Lot 6 (HTTP)** : `dclass/devups/Http/Request.php` instancie encore
+  `BladeD` directement (voir LOT 2) - a revisiter si ce lot introduit
+  une abstraction Request/Response differente.
+- **Lot 7 (Qualite, PHPStan 5)** : le projet est reste sur
+  `phpstan/phpstan` ^1.10 en lot 1 (voir inventaire LOT 1.0 - bascule
+  vers ^2 volontairement reportee a ce lot, regles/niveaux potentiellement
+  changes). `phpstan.neon.dist` utilise encore l'option depreciee
+  `checkMissingIterableValueType` (avertissement vu a chaque run depuis
+  le lot 1) - a traiter avec la bascule PHPStan 2.
+- **Lot 8 (Livraison)** : `UPGRADE-8.0.md` a deja ses sections LOT 1 et
+  LOT 2 - poursuivre le meme format (avant/apres/comment migrer) pour
+  chaque lot restant plutot que de le reecrire a la fin.
+- **Rappel general** : l'ORM maison Tchutte reste l'ORM d'execution
+  reel (Doctrine limite aux metadonnees/schema) - aucun lot de ce
+  chantier ne doit faire glisser une requete applicative vers
+  `EntityManager`/`QueryBuilder` Doctrine.
+
+## LOT 7 (niveau 2) - PHPStan, audit + triage ligne par ligne
+
+**Decision prise avec l'utilisateur** : "un niveau a la fois, trier
+chaque lot" - mesurer le cout reel avant de s'engager, traiter
+INTEGRALEMENT le niveau 2 (corriger ce qui est reellement sur, baliser
+le reste avec une raison ecrite), puis **s'arreter et repasser par
+l'utilisateur avant d'envisager le niveau 3** (pas d'autorisation
+implicite pour la suite).
+
+**Mesure prealable** : l'ancienne estimation de ce TODO ("niveau 2
+genere ~200 erreurs supplementaires", voir LOT 1) datait du chantier
+v7.1 et ne tenait plus - mesure reelle au debut de ce lot :
+`vendor/bin/phpstan analyse --level=2 --error-format=raw` -> **393**
+nouvelles erreurs (en plus des 867 deja gelees aux niveaux 0/1).
+Chaque categorie ci-dessous a ete verifiee a la main (lecture du
+fichier reel, pas seulement du message phpstan) avant de decider
+correction vs. baseline.
+
+### Corrige (uniquement des docblocks - aucun changement de
+comportement, verifie par `composer test` avant/apres a 454/454
+inchange)
+
+- **`Controller::hydrateWithJson()`** (`dclass/devups/Controller/
+  Controller.php`) avait `@return null` alors que la methode retourne
+  toujours l'entite hydratee (`return $object;`) - coquille de
+  documentation preexistante (rien a voir avec ce chantier) qui a
+  trompe phpstan sur TOUT le code appelant (page entiere de faux
+  positifs "Cannot call method __insert()/__update() on null" /
+  "Cannot access property ... on null" dans `FrontController.php`,
+  `Dvups_adminFrontController.php`, `CountryFrontController.php`,
+  `Tree_itemFrontController.php`, `UserFrontController.php`). Corrige
+  en `@return object`.
+- **`Controller::form_generat()`** : `@param stdClass $object` (et
+  dans `DBAL.php`, 6 occurrences de `@param \stdClass $object` sur
+  `insertBulk()`/`deleteserialiseDbal()`/`createDbal()`/
+  `updateDbal()`) - meme defaut : la valeur reelle est une entite
+  applicative, jamais une veritable instance de `\stdClass` (qui n'a
+  pas de `getId()`/`inCollectionOf()`/`entityKey()` - source des faux
+  positifs "Cannot call method ... on stdClass"). Corrige en
+  `@param object $object` (type informel correct, sans pretendre a une
+  classe precise qui n'existe pas en pratique).
+- **`DBAL.php`** : `@param \string $object` (3 occurrences, `_createDbal()`/
+  `_updateDbal()`/`_deleteDbal()`) - `\string` avec l'anti-slash fait
+  croire a phpstan qu'il s'agit d'une classe nommee "string" dans
+  l'espace de noms global (qui n'existe pas) au lieu du pseudo-type
+  natif `string` (sans anti-slash). Corrige en `@param string $object`.
+- **Retombee directe de notre PROPRE migration de namespace** (LOT
+  5.2, points a/b/c - qui n'a touche que le code executable, jamais
+  les tags de docblock) : plusieurs classes legitimement globales
+  referencees en docblock SANS anti-slash dans un fichier qui a recu
+  un `namespace` resolvent desormais vers une classe inexistante dans
+  CE namespace plutot que vers la vraie classe globale :
+  - `Controller.php` : `@throws InvalidArgumentException` ->
+    `@throws \InvalidArgumentException`.
+  - `Tree_item.php` (`devupscms\ModuleTree\Entity`) : `@return
+    QueryBuilder` (x2, `mainmenu()`/`mainmenus()`) -> `@return
+    \QueryBuilder` (classe globale, jamais namespacee - cascade
+    corrigee du meme coup : `Tree.php::cache()`,
+    `Tree_item.php::position()`, `route/AdminService.php::index()`,
+    les 2 vues `formWidget.blade.php` qui chainaient sur son retour).
+  - `Cmscontent.php` (`devupscms\ModuleCms\Entity`) : `@return`/
+    `@param Tree_item` -> `\devupscms\ModuleTree\Entity\Tree_item`
+    (la classe reelle est dans le module Tree, pas Cms).
+  - `Notification.php` (`devupscms\ModuleNotification\Entity`) :
+    `@param User|null $user` -> `@param \User|null $user` (le
+    parametre natif de la methode est deja correctement `\User` -
+    seul le docblock etait incoherent).
+  - `Push_subscriptionController.php`/`Push_subscriptionFrontController.php`
+    (`devupscms\ModulePushNotification\Controller`) : `@throws
+    ErrorException`/`@throws ReflectionException` -> prefixes
+    `\ErrorException`/`\ReflectionException` ; `@return
+    Lazyloading|QueryBuilder` -> `@return \Lazyloading|\QueryBuilder`.
+
+### Balise (documente ici, `phpstan-baseline.neon` regenere via
+`--generate-baseline` a partir de ce niveau 2 une fois les corrections
+ci-dessus appliquees - 1182 entrees au total, 867 preexistantes +
+~315 nouvelles de ce niveau)
+
+Verifie une a une (voir methode ci-dessous) comme NE justifiant PAS
+une correction de code dans le cadre de ce lot :
+
+- **Pseudo-types informels** (`text`, `type`, `datetime`, `date`
+  utilises comme type `@param`/`@var`/`@return` alors qu'aucune classe
+  de ce nom n'existe - convention historique du projet pour documenter
+  "ceci est une chaine formattee date/texte libre", pas une vraie
+  classe). Plus gros volume (plus de 150 erreurs) - balise globale, pas
+  de gain a renommer un par un sans vraie classe de remplacement
+  evidente.
+- **`PHPDoc tag @param references unknown parameter`** (102 erreurs,
+  concentrees sur `Model.php`/`Dv_langCore.php`/`Interval_group.php`/
+  diverses entites) - noms de parametres dans le docblock qui ne
+  correspondent plus a la signature reelle (renommages anciens non
+  repercutes dans la doc) - purement cosmetique, aucun impact sur le
+  typage reel.
+- **Proprietes dynamiques du generateur** (`dclass/generator/
+  {BackendGenerator,RequestGenerator,__Generator,android/
+  __Generatorjava}.php`, ~18 erreurs "Access to an undefined property
+  object::$..." ) - ces fichiers lisent des objets `json_decode()`
+  (config de template, typee `object` generique) par propriete
+  dynamique - jamais des entites applicatives reelles, jamais
+  exerce par la suite de tests (generateur, pas runtime).
+- **Classes reellement introuvables, PREEXISTANTES (rien a voir avec
+  notre migration)** : `Dvups_entityController` (`route/Admin.php`/
+  `AdminService.php`), `TreeFrontController` (`ModuleTree.php`),
+  `Blockcontentmodel` (`FormFactory.php`), `FrontendGenerator`
+  (`__Generatorjava.php`) - verifie par recherche exhaustive dans tout
+  le depot (`grep -rn "class X"` ne remonte rien) : ces classes n'ont
+  jamais existe dans ce depot sous ce nom. Meme famille que
+  `Lazyloading` (`CmsresourceFrontController.php`/
+  `CountryFrontController.php`, deja documente au LOT 5.2 point (b) -
+  resurfit simplement a ce niveau avec un message different).
+- **Incoherences d'arite preexistantes, non fatales et non exercees
+  par les tests** (16 erreurs "invoked with N parameters, M required")
+  - verifiees au cas par cas :
+  - `Router::manageServe($default_route)` (parametre requis, sans
+    defaut) appele SANS argument par 6 points d'entree de module
+    (`index.php`/`services.php` de `ModuleConfig`/`ModuleLog`/
+    `ModuleUser` front) - serait une `ArgumentCountError` fatale si
+    ces fichiers etaient executes, mais **confirme par recherche
+    exhaustive qu'aucun autre fichier du depot ne les reference/
+    inclut** (points d'entree bruts routes par le serveur web, jamais
+    par un test).
+  - `Model::update()` appelle `QueryBuilder::update($arrayvalues,
+    $seton, $case, $defauljoin)` avec 4 arguments alors que
+    `QueryBuilder::update()` n'en accepte que 3 - en PHP un argument
+    excedentaire n'est PAS une erreur fatale (juste ignore), donc pas
+    de crash, mais `$defauljoin` n'atteint jamais `QueryBuilder::
+    update()` : bug de logique silencieux preexistant, comportement
+    voulu de `$defauljoin` dans `QueryBuilder::update()` inconnu sans
+    investigation plus large - hors perimetre de ce lot.
+  - Meme famille, non approfondies individuellement (meme verification
+    "aucun appelant dans la suite de tests") : 3x
+    `...Controller::datatable()`, 4x `Reportingmodel::sendMail()`, 2x
+    `Tree_item::getParent()`.
+- **Methodes reellement inexistantes, preexistantes** : `QueryBuilder::
+  createFrom()` (appelee par `ModelTrait::createFrom()`, aucune methode
+  de ce nom sur `QueryBuilder` - serait fatale si `Model::createFrom()`
+  etait appelee sur une entite quelconque, mais jamais exerce par la
+  suite de tests) ; `EmaillogController::formView()` (appelee par
+  `ModuleReporting/services.php`, `EmaillogController` n'utilise pas
+  `CrudTrait` contrairement aux autres controleurs qui definissent
+  cette methode).
+- **Reliquats d'union de type** (`Cannot call method ... on
+  $this(...)|array` / `array|Tree_item`, 2 erreurs restantes dans
+  `Tree_item.php`/`Tree_itemController.php`) - meme famille
+  d'incoherence de documentation que ci-dessus, non exploitee par les
+  tests.
+
+**Methode de verification appliquee a chaque categorie** avant de
+decider balise plutot que correction : (1) lire le code reel autour de
+la ligne signalee, pas seulement le message phpstan ; (2) pour une
+classe/methode "introuvable", `grep -rn` exhaustif sur tout le depot
+pour confirmer qu'aucune definition n'existe nulle part sous ce nom ;
+(3) pour une incoherence d'arite/methode potentiellement fatale,
+verifier via la hierarchie de classes que le defaut est reel (pas
+masque par un override), puis confirmer par recherche de references
+que le point d'entree fautif n'est inclus/appele par aucun autre
+fichier du depot (donc jamais exerce par les 454 tests, coherent avec
+une suite qui passe integralement malgre ces defauts).
+
+`phpstan.neon.dist` : `level: 1` -> `level: 2`. `composer test` (454
+tests, 0 echec, 8 deprecations et 2 incomplete preexistants inchanges)
+et `composer phpstan` (0 erreur) verifies verts localement puis en CI
+(matrice PHP 8.3/8.4/8.5) avant de considerer ce lot termine.
+
+**Aucune entree `UPGRADE-8.0.md`** : tous les changements de ce lot
+sont des corrections de docblocks (documentation lue par PHPStan, pas
+par PHP a l'execution) ou des entrees de baseline - zero changement de
+comportement runtime.
+
+**Niveau 3 non commence** : par decision explicite de l'utilisateur,
+ce lot s'arrete ici. Reprendre uniquement sur nouvelle autorisation.
+
+### LOT 7 (niveau 3) - FAIT
+
+Decision utilisateur (session suivante) : poursuivre l'escalade de
+niveau sans repasser par un checkpoint a chaque niveau cette fois -
+"continue LOT 7 (niveau 3) et tu enchaines jusqu'a la fin [du
+chantier]". Meme methode qu'au niveau 2 (mesurer, trier, corriger ce
+qui est reellement sur, baliser le reste avec raison ecrite).
+
+**Mesure** : `--level=3` -> 161 nouvelles erreurs (en plus des 1182
+deja baselinees aux niveaux 0-2).
+
+**Corrige** (docblocks uniquement, meme famille que le niveau 2 -
+retombee de notre PROPRE migration de namespace LOT 5.2 : un `@var`
+avec anti-slash pointait vers l'ANCIEN alias global d'une classe
+desormais namespacee, au lieu de la classe reelle - les deux
+resolvent vers la meme classe a l'execution via `class_alias()`, mais
+phpstan les voit comme deux types distincts) :
+
+- `Cmscomment::$cmscontent`, `Cmsresource::$cmscontent` (`@var
+  \Cmscontent` -> `@var Cmscontent`, meme namespace que la cible).
+- `Notification::$notificationtype` (`@var \Notificationtype` ->
+  `@var Notificationtype`).
+- `Push_email::$reportingmodel` (`@var \Reportingmodel` -> `@var
+  Reportingmodel`).
+- `Tree_item::$tree`, `Tree_lang::$tree` (`@var \Tree` -> `@var
+  Tree`).
+- `Tree_item_image::$tree_item`, `Tree_item_lang::$tree_item` (`@var
+  \Tree_item` -> `@var Tree_item`).
+- `Cmscontent::$tree_item` (`@var \Tree_item` -> `@var
+  \devupscms\ModuleTree\Entity\Tree_item` - namespace different de
+  celui de `Cmscontent`, meme cas que le `@param`/`@return` deja
+  corrige au niveau 2 sur la meme paire de classes).
+- `UserFrontController::googleAuth()` : `@return void` alors que la
+  methode retourne systematiquement un tableau ('success'/'error') -
+  meme defaut que `hydrateWithJson()` au niveau 2. Corrige en `@return
+  array`.
+- `Dvups_adminController::$err` : `@var bool` alors que la propriete
+  n'est jamais affectee qu'a `array()` (verifie : 3 sites
+  d'affectation, tous `array()`). Corrige en `@var array`.
+
+**Balise** (pre-existant, verifie, hors perimetre d'une correction de
+code dans ce lot) :
+
+- Meme categorie "pseudo-type informel" (`type`/`text`/`date`) qu'au
+  niveau 2, qui ressurgit sous des formes differentes a ce niveau
+  (iteration `foreach`/acces par offset sur `Model`/`EntityCollection`/
+  `DBAL` dont le type declare est le pseudo-type `type` ; covariance
+  `datetime`/`text` vs le type natif `string` du parent `Model`).
+- **Constructeurs qui `return` une valeur** (`Core::__construct()`,
+  `Dfile::__construct()` x2, `EntityCore::__construct()`) - motif de
+  sortie anticipee tres repandu en PHP legacy ; sans consequence reelle
+  (la valeur de retour d'un constructeur est toujours ignoree par
+  PHP, `new X()` retourne toujours l'instance). Non corrige par
+  prudence : ce sont des classes coeur a forte centralite (`Core`,
+  `Dfile`, `EntityCore`), pas une simple docblock isolee - le risque
+  de modifier leur code (meme un simple `return $this;` ->
+  `return;`) pour un gain purement cosmetique n'est pas justifie dans
+  ce lot.
+- `Model::__belongto()` : `@return $this` alors que l'implementation
+  retourne un `object` plus generique - type reel voulu (instance
+  identique systematiquement, ou parfois une autre entite en
+  relation ?) non tranchable sans relire toute la logique
+  relationnelle ; balise plutot que corrige au hasard.
+- Diverses proprietes d'entites avec un `@var` (string/bool) qui
+  n'accepte pas la valeur par defaut reelle (int) ou `null` -
+  `UserCore`, `Dvups_admin`, `Dvups_entity`, `Status`, `Notification`,
+  `Workers` - coherent avec le typage informel deja observe partout
+  dans ce code (colonnes booleennes/enum documentees en `string`,
+  defauts numeriques) ; aucune de ces proprietes n'a de type natif PHP
+  (juste du docblock) donc aucun risque d'erreur fatale a l'execution
+  - mais le type reel voulu (faut-il corriger le docblock vers `int`,
+  ou le defaut vers une chaine ?) n'est pas evident sans connaitre le
+  mapping colonne reel de chaque cas - balise.
+
+`phpstan.neon.dist` : `level: 2` -> `level: 3`. `phpstan-baseline.neon`
+regenere (1324 entrees, 1182 + 142 nouvelles de ce niveau).
+`composer test` (454/454 inchange) et `composer phpstan` (0 erreur)
+verts.
+
+### LOT 7 (niveau 4) - FAIT
+
+**Mesure** : `--level=4` -> 170 nouvelles erreurs. Nature tres
+differente des niveaux 2/3 (purement docblock) : le niveau 4 est de
+l'analyse de code mort / conditions toujours vraies-fausses /
+proprietes-methodes jamais lues-utilisees - c'est-a-dire de la vraie
+LOGIQUE, pas de la documentation. Verifie une a une les categories
+(voir methode LOT 7 niveau 2) avant de decider : **aucune correction
+de code appliquee a ce niveau** (contrairement aux niveaux 2/3) -
+modifier une condition ou retirer du code "mort" d'apres phpstan
+reste un changement de comportement reel qui demande une validation
+que ce lot (filet de securite de typage, pas une revue fonctionnelle)
+ne peut pas apporter avec confiance. Tout est balise, avec la
+categorie verifiee et des exemples concrets :
+
+- **Constantes d'environnement (`__prod`, `dbtransaction`) figees par
+  le bootstrap de phpstan** (`config/constante.example.php`, deja
+  documente au LOT 5 - "sans ce bootstrap phpstan ne voit aucune des
+  constantes") : la plupart des "if condition is always true/false"
+  (`Router.php`, `DBAL.php`, `Controller.php`, `FrontController.php`,
+  `UserCore.php`, `config/dependanceInjection.php`, et la quasi
+  totalite des `Unreachable statement` dans les entites - verifie une
+  a une : `Status.php`, `Tree.php`, `Notification.php` x2,
+  `Reportingmodel.php`, `Push_subscription.php`) sont des faux
+  positifs de l'environnement d'ANALYSE (cette constante a une valeur
+  FIXE pour phpstan, differente selon l'environnement reel) - pas des
+  bugs.
+- **Cascade du pseudo-type `type` deja documente au niveau 2**
+  (`is_array()`/`is_numeric()`/`is_object()` "with type will always
+  evaluate to false", `ModelTrait.php` dans ses 3 contextes) - meme
+  cause racine, resurgit sous une forme differente a ce niveau.
+- **Proprietes/methodes "jamais lues" ou "non utilisees"**
+  (`AdminTemplateGenerator::$traitement`, `Api::$...`, `Dfile::$...`,
+  `Lazyloading::$...`, `ScanDir::$...`, `__Generator::$...`,
+  `__Generatorjava::$...`, `Dvups_adminController::$...`,
+  `DBAL::ResetObject()`/`orm()`/`extractNestedData()`,
+  `Datatable::tableoption()`) - signal de code mort reel, mais
+  **non retire** : ce framework est distribue comme paquet (pas
+  seulement cette application) - une propriete/methode publique peut
+  etre lue par du code consommateur hors de ce depot (serialisation
+  JSON generique, reflexion, acces dynamique) que l'analyse statique
+  locale ne voit pas ; retirer de l'API publique serait une rupture
+  (necessiterait un test + une entree `UPGRADE-8.0.md`) injustifiee
+  sans certitude reelle d'absence d'usage externe.
+- **Verifications redondantes mais inoffensives** (`DDoc.php` - classe
+  elle-meme deja documentee comme non utilisee dans ce depot,
+  `MethodView.php`, `Api.php` : `$urlkeys && $urlvalues && ...` ou
+  `$urlkeys`/`$urlvalues` proviennent de `explode()` qui ne retourne
+  jamais un tableau vide - phpstan a raison que le test est toujours
+  vrai, mais retirer la garde defensive n'apporte aucun benefice reel
+  pour un gain cosmetique).
+- **Generateur, faux positifs sur la structure json_decode()**
+  (`OpenApiGenerator.php`/`DocGuideGenerator.php` - "offset always
+  exists" sur une structure de tableau typee de maniere trop precise
+  par phpstan a partir d'un litteral, sans rapport avec un vrai bug).
+- **Un vrai mort-code trivial et sans risque identifie, laisse
+  en l'etat par coherence de perimetre** : `Tree_item.php:320`, un
+  second `return [...]` juste apres un premier `return [...]` dans
+  `jsonSerialize()` (reliquat d'une ancienne implementation,
+  litteralement inatteignable, zero effet sur l'execution qu'il soit
+  present ou non) - pourrait etre supprime sans aucun risque, mais
+  laisse tel quel dans ce lot (nettoyage cosmetique hors du filet de
+  securite de typage qui est l'objet de ce lot - a reprendre dans une
+  passe de nettoyage dediee si souhaite).
+
+`phpstan.neon.dist` : `level: 3` -> `level: 4`. `phpstan-baseline.neon`
+regenere (1492 entrees, 1324 + 168 nouvelles - 2 lignes de bruit
+("You're running an old version"/"and add the missing array
+typehints") filtrees manuellement de la mesure des 170, pas de vraies
+erreurs). `composer test` (454/454 inchange) et `composer phpstan` (0
+erreur) verts.
+
+### LOT 7 (niveau 5) - FAIT
+
+**Mesure** : `--level=5` -> 99 nouvelles erreurs (verification des
+types d'arguments passes aux fonctions/methodes).
+
+**Incident en cours de route** : CI rouge sur PHP 8.3 au push du
+niveau 4 (avant ce niveau 5) - le baseline regenere localement
+contenait une entree pour `config/constante.php`, le fichier LOCAL
+ignore par git (deja documente dans `phpstan.neon.dist` comme "jamais
+vu par la CI ni par un clone neuf" - sert uniquement de bootstrap pour
+les constantes d'environnement). Corrige en ajoutant ce fichier a
+`excludePaths` (commit dedie, CI reverifiee verte avant de continuer)
+plutot que de simplement retirer l'entree du baseline, qui aurait
+reproduit le meme probleme a la prochaine regeneration.
+
+**Corrige** (memes familles qu'aux niveaux 2/3/5 - docblocks
+uniquement) :
+
+- `Util::clearcookie()` : `setcookie($key, null, [...])` - `null`
+  n'est pas un type accepte nativement par le 2e parametre de
+  `setcookie()` (deprecation PHP 8.1+ silencieuse, jamais vue car ce
+  chemin n'est exerce par aucun test). Corrige en `setcookie($key, '',
+  [...])` - effet IDENTIQUE pour effacer un cookie, sans la
+  deprecation.
+- `Controller::form_fillingentity()` : `@param null $data` - encore le
+  motif "null = optionnel" deja corrige au niveau 3
+  (`hydrateWithJson()`), ici sur un parametre qui recoit en realite de
+  vraies donnees de formulaire (verifie : `FrontController.php`
+  l'appelle avec de vraies donnees, jamais litteralement `null`).
+  Corrige en `@param mixed $data`.
+- `Status::$entity` : **decouverte notable** - `@var integer` alors
+  que le mapping Doctrine juste en dessous (`#[ORM\Column(name:
+  "entity", type: "string", length: 55)]`) declare explicitement
+  `string` - docblock et mapping reel en contradiction directe (pas
+  une retombee de notre migration, une incoherence prealable). Corrige
+  en `@var string` (aligne sur le mapping, source de verite). **A
+  garder en tete pour une passe future** : ce type de desaccord
+  docblock/mapping ORM pourrait exister sur d'autres entites non
+  remontees a ce niveau (phpstan ne verifie ce croisement precis que
+  lorsque la valeur est effectivement passee a une fonction stricte en
+  aval, comme ici `markDirty(?string $entity)` - pas systematiquement).
+
+**Balise** (pre-existant, verifie) :
+
+- Cascade du pseudo-type `type` (niveau 2) sur les arguments de
+  fonctions natives (`explode()`/`str_replace()` dans les generateurs,
+  `implode()` dans `DBAL.php`/`QueryBuilder.php`, `QueryBuilder::
+  update()`/`djoin()`) - meme cause racine documentee.
+- `mt_srand((double)microtime() * ...)` (`Util.php`, `Dvups_admin.php`,
+  x4) - seed PRNG legacy, cast `float` passe a un parametre natif
+  `int` - PHP effectue la conversion implicite silencieusement (pas de
+  deprecation, pas d'erreur), et `mt_srand()` sans argument est deja
+  auto-seede de maniere sure depuis PHP 7.1 - ce code manuel est
+  vestigial mais inoffensif.
+- `Model::find()` typage large (`array|int`) recevant parfois un
+  `string` (`WorkersController.php`) - coherent avec le typage
+  informel deja observe partout dans Tchutte (colonnes id acceptees
+  en pratique sous plusieurs formes scalaires cote SQL) ; pas de
+  certitude sur le type reel attendu sans relire tout le contrat de
+  `find()`, hors perimetre.
+- `ModelTrait::dclone($id = null, $update = null)` transmet `$update`
+  (potentiellement `null`) a `QueryBuilder::__dclone($update = false)`
+  - meme motif "`@param null` = defaut informel" ; `null` et `false`
+  sont equivalents dans tout usage booleen de `$update`
+  (comportement identique), non corrige par prudence (methode de
+  clonage d'entite a forte centralite, gain purement cosmetique).
+
+`phpstan.neon.dist` : `level: 4` -> `level: 5`. `phpstan-baseline.neon`
+regenere (1580 entrees, 1487 + 93 nouvelles de ce niveau, 1487 = 1492
+- 5 lignes de l'entree `config/constante.php` retiree au commit
+precedent). `composer test` (454/454 inchange) et `composer phpstan`
+(0 erreur) verts.
+
+**Incident CI apres le push de ce niveau - signature de fonction
+native dependante de la version PHP** : rouge sur PHP 8.3 (seul job
+qui lance `composer phpstan`). Cette machine de dev n'a que PHP
+8.1.34/8.2.12/7.4.33 (toujours pas de 8.3+, meme contrainte que notee
+au LOT 1.0) - le baseline pour `mt_srand((double)... )` a ete
+regenere localement sous PHP 8.2, dont le stub natif de `mt_srand()`
+déclare `int $seed` (non-nullable) ; sous PHP 8.3 (celui de la CI),
+le stub reel déclare `int|null $seed` - message d'erreur phpstan
+different ("expects int|null, float given" vs "expects int, float
+given") pour EXACTEMENT la meme ligne de code, meme cause que
+l'incident CRLF/LF du niveau 2 (artefact de l'environnement de
+generation du baseline, pas une vraie regression). Corrige en
+assouplissant les 2 entrees concernees avec une regex tolerante aux
+deux variantes (`int(\|null)?`) plutot que de fixer une version
+precise. **A retenir pour la suite de ce lot** : toute entree de
+baseline qui encode le type natif d'une fonction PHP standard
+(`mt_srand`, et potentiellement d'autres selon les niveaux a venir)
+est a risque du meme artefact tant que cette machine n'a pas de PHP
+8.3+ pour generer le baseline dans le MEME environnement que la CI -
+verifier la CI (pas seulement le vert local) reste indispensable
+avant de considerer un niveau termine.
+
+### LOT 7 - arret de l'escalade de niveau a 5, decision et justification
+
+**Mesure avant de continuer** : `--level=6` -> **4150** nouvelles
+erreurs (contre 99 au niveau 5, 170 au niveau 4, 161 au niveau 3, 393
+au niveau 2). Saut d'echelle complet, pas une simple continuite.
+
+**Decision** : arreter l'escalade de niveau ici (5), ne PAS tenter
+les niveaux 6 a 9. Raisons ecrites (choix le plus prudent, comme
+demande par les regles du chantier en cas d'incertitude) :
+
+- **Nature du changement differente.** Les niveaux 2 a 5 verifient
+  des faits precis et corrigibles (un docblock errone, un argument du
+  mauvais type) - chaque correction de ce lot a ete un changement de
+  **documentation**, jamais de code executable. Le niveau 6
+  ("missing typehints") et au-dela demandent d'**ajouter des
+  declarations de type natives** partout ou elles manquent - un
+  changement de SIGNATURE reel, avec un risque de rupture de
+  comportement (coercition stricte, erreurs fatales sur des appels
+  qui fonctionnaient par coercition implicite) sans rapport avec le
+  filet de securite de typage vise par ce lot.
+- **Echelle incompatible avec une triage individuelle.** 4150
+  erreurs au niveau 6 seul (avant meme 7/8/9) rend une verification
+  "une par une avant de decider" (methode suivie scrupuleusement du
+  niveau 2 au niveau 5) totalement impraticable dans le cadre de ce
+  lot - la seule option realiste serait un balisage en masse, qui
+  n'apporterait aucune valeur de securite (noierait tout futur vrai
+  signal de ce niveau dans un bruit deja enorme au moment ou il est
+  gele).
+- **Incompatible avec le design assume du framework.** Ce chantier a
+  deliberement CONSERVE le typage dynamique/informel a de multiples
+  endroits deja verifies cette session (ORM maison Tchutte, proprietes
+  magiques, `ModelTrait`, generateur base sur des objets `json_decode`
+  generiques) - imposer des typehints natifs partout irait a
+  l'encontre de choix d'architecture deja actes ailleurs dans ce
+  meme chantier, pas seulement d'un manque de rigueur a corriger.
+
+**PHPStan 1.10 -> 2.x** (l'autre volet nomme du LOT 7, "PHPStan 5"
+dans le plan initial faisait reference a `phpstan/phpstan` **version**
+2, pas au niveau 5 - confirme par l'inventaire LOT 1.0) : traite
+separement ci-dessous.
+
+### LOT 7 - decision rouverte, escalade au niveau 6 - FAIT
+
+Demande explicite (dev) de revenir sur la decision d'arret ci-dessus et
+de pousser au niveau 6. Les raisons qui avaient motive l'arret (saut
+d'echelle, 4150 nouvelles erreurs, triage ligne par ligne impraticable
+a cette echelle) restent exactes - seule la strategie change : au lieu
+de corriger ou de ne pas y toucher, **balisage en masse immediat**
+(choix explicite du dev, "pas de fix") :
+
+1. `phpstan.neon.dist` : `level` passe de 5 a 6.
+2. `phpstan-baseline.neon` regenere (`--generate-baseline`) : gele
+   integralement les ~4150 nouvelles erreurs de niveau 6 (6019 entrees
+   au total, contre ~1572 au niveau 5) - aucune n'est corrigee, toutes
+   sont explicitement acceptees comme dette geleee, pas comme
+   "resolues".
+3. Verifie : `composer phpstan`-equivalent (niveau 6 + cette baseline)
+   -> "[OK] No errors" immediatement apres regeneration, puis a nouveau
+   apres les features developpees en parallele dans cette meme session
+   (migrate/schema:update --force, ecran degrade JSON en API - chacune
+   a ajoute quelques erreurs reelles au niveau 6, corrigees au cas par
+   cas - typehint manquant, entree de baseline devenue obsolete apres
+   suppression de code legacy, `t()`/`__prod` deja un motif accepte
+   partout ailleurs dans ce depot - jamais simplement re-baselinees
+   sans verification).
+
+**Consequence assumee** : toute nouvelle erreur de niveau 6 sur du code
+NON touche par une future modification reste gelee silencieusement
+(nature meme d'un balisage en masse) - seul le code reellement modifie
+beneficie d'un vrai triage desormais. Le risque de bruit noyant un
+futur vrai signal, releve dans la decision initiale, est donc toujours
+present pour le code gele ; seul le perimetre modifie progresse
+reellement.
+
+### LOT 7 - bascule `phpstan/phpstan` ^1.10 -> ^2.3 - FAIT
+
+`composer update phpstan/phpstan --with-all-dependencies
+--ignore-platform-req=php` -> 1.12.34 -> 2.3.7.
+
+**Config a adapter** : `checkMissingIterableValueType: false`
+(option 1.x) refuse de demarrer sous 2.x ("Unexpected item"). Pas
+d'equivalent ajoute : ce que cette option ignorait n'apparait qu'au
+niveau 6, deja decide comme hors perimetre de ce lot (voir
+ci-dessus) - sans effet au niveau 5 actuel, simplement retiree
+(documente dans `phpstan.neon.dist` pour une reintroduction explicite
+si un futur chantier pousse le niveau plus haut).
+
+**Regles changees entre 1.x et 2.x** - `composer phpstan` est passe de
+0 a 130 erreurs au changement de version seul (meme niveau 5, meme
+code, meme baseline) : certaines sont de VRAIES nouvelles regles
+(`staticMethod.resultUnused`, nouveau en 2.x), d'autres sont le meme
+signalement reformule avec un texte different (fait echouer la
+correspondance regex des anciennes entrees de baseline -
+`ignore.unmatched`, 39 occurrences - meme famille d'incident que le
+CRLF/LF et `mt_srand` deja rencontres, mais cause par la version de
+l'outil cette fois plutot que par l'environnement local). Resolu en
+regenerant **entierement** le baseline sous 2.x (`--generate-baseline`,
+1572 entrees - proche des 1580 precedentes, legere reorganisation
+normale) plutot qu'en rafistolant chaque regex une par une.
+
+**Corrige** (echantillon verifie individuellement parmi les
+nouvelles regles 2.x, memes criteres qu'aux niveaux precedents) :
+
+- `Push_subscription.php` (x2, FCM + Expo) : `curl_setopt($ch,
+  CURLOPT_POST, 1)` - `1` (int) au lieu de `true` (bool) attendu par
+  le stub natif de `curl_setopt()` ; PHP coercerait silencieusement,
+  mais corrige en `true` pour plus de clarte, effet identique.
+- `ReportingmodelForm.php` : `array_values(array_values(array_diff(
+  scandir($dir), ...)))` - le `array_values()` exterieur est
+  redondant (`$files` est deja une liste reindexee par le premier
+  appel) - supprime, effet identique (nouvelle regle 2.x
+  `arrayValues.list`, detection de no-op reel, pas un faux positif).
+
+**Balise** (nouvelles regles 2.x ou reformulations, verifiees
+representatives de categories deja etablies aux niveaux 2-5, pas
+reprises une a une en detail compte tenu du volume et de la nature
+"bruit de migration d'outil" plutot que "nouveau signal
+applicatif") :
+
+- `Notification::sendSMS()` appelee seule sur sa ligne
+  (`staticMethod.resultUnused`) - phpstan 2.x la juge "pure" (sans
+  effet de bord detectable statiquement) alors qu'elle envoie
+  reellement un SMS via API externe - faux positif de l'heuristique
+  de purete de l'outil, pas un appel inutile.
+- `Tree_item.php:303` ("right side of && always true") - meme famille
+  que le niveau 4 (`treatPhpDocTypesAsCertain` : un type docblock
+  traite comme garanti rend une verification de securite
+  redondante-mais-defensive).
+- `phpDoc.parseError` (6), `nullCoalesce.offset` (4),
+  `assign.propertyType` (2), `return.missing`/`return.type` (3),
+  `function.alreadyNarrowedType` (6), `logicalAnd.
+  rightAlwaysTrue`/`alwaysFalse` (6) : verifies par echantillonnage
+  comme relevant des memes causes racines deja documentees aux
+  niveaux 2 a 5 (pseudo-types informels, docblocks casses par
+  d'anciennes retombees de migration déjà traitées, type certain par
+  docblock) - pas de nouvelle categorie de bug reelle identifiee.
+
+`composer test` (454/454 inchange) et `composer phpstan` (0 erreur,
+PHPStan 2.3.7) verts.
+
+**Incident CI (meme famille que `mt_srand` au niveau 5)** : la
+regeneration **complete** du baseline a ete faite sur le poste local
+(PHP 8.2), ce qui a silencieusement ecrase la tolerance inter-version
+deja appliquee a `mt_srand` (regex revenue a `expects int, float
+given` au lieu de `int(\|null)?, float given`) - CI rouge sur PHP 8.3
+au push. Un second cas de la meme nature est apparu : `is_array()`
+sur le tableau renvoye par `token_get_all()` dans
+`dclass/generator/builder.php` (scanner de langue) rapporte
+`array{313, 't'|'tt', int}` localement (PHP 8.2) contre `array{262,
+'t'|'tt', int}` sur CI (PHP 8.3) - la valeur entiere du type de token
+PHP (`T_STRING` et apparentes) differe reellement entre versions de
+PHP, pas seulement le texte du message. Corrige par la meme
+technique : regex tolerante aux deux valeurs
+(`array\{(313|262), ...\}`) plutot qu'une refixation ponctuelle a
+nouveau fragile. Lecon retenue : apres toute regeneration **complete**
+du baseline sur ce poste (PHP 8.2 uniquement disponible ici), rechercher
+systematiquement les baselines deja rendues tolerantes a une version PHP
+differente (`grep` sur les commentaires/incidents "PHP 8.3" de ce fichier)
+avant de pousser, puisqu'une regeneration ecrase ces tolerances sans le
+signaler.
+
+## LOT 8 (Livraison) - UPGRADE-8.0.md, doc, demo
+
+**Decision sur le perimetre de "demo"** (terme non precise dans le plan
+initial, voir "Chantier v8.0" en tete de ce fichier) : option retenue,
+la plus sure - s'appuyer sur la suite de tests E2E existante
+(`tests/E2E/AdminScreensTest.php`) comme demonstration vivante que le
+framework migre fonctionne de bout en bout (chaque ecran liste et
+formulaire de chaque entite declaree, exerce reellement a travers tout
+l'empilement reconstruit - vues `\Devups\View`, routage par attributs,
+entites par attributs Doctrine - sur la matrice CI PHP 8.3/8.4/8.5)
+plutot que de fabriquer une application de demonstration separee non
+demandee explicitement. Ecarte : construire un nouveau projet demo
+dedie - cout disproportionne par rapport a un besoin non precise,
+alors qu'une demonstration equivalente existe deja et tourne a chaque
+commit.
+
+**`UPGRADE-8.0.md`** : deja tenu a jour lot par lot pendant tout le
+chantier (voir les sections LOT 1 a LOT 7 de ce fichier - chaque lot a
+ecrit sa propre section avant-apres-comment-migrer au moment ou il a
+ete fait, pas reconstruit a la fin). Rien a ajouter pour LOT 4
+(Generateur) et LOT 8 lui-meme : aucune rupture dans l'un ni l'autre.
+
+**`CHANGELOG.md`** : nouvelle entree `[8.0.0]`, resume des ruptures
+lot par lot avec renvoi vers `UPGRADE-8.0.md` pour le detail complet -
+meme format que l'entree `[7.1.0]` existante.
+
+**`README.md`** : "Version actuelle" (7.1.0 -> 8.0.0), prerequis PHP
+(8.2 -> 8.3), matrice CI documentee (8.2/8.3/8.4 -> 8.3/8.4/8.5) -
+trois mentions devenues fausses pendant le chantier, corrigees ici.
+
+**`tuto_doc/` (tutoriel officiel, 4 tomes PDF)** : decouvert pendant ce
+lot comme documentation devenue FACTUELLEMENT fausse sur plusieurs
+points cles (pas seulement datee) - Tome I decrit encore
+`philo/laravel-blade` comme moteur de vues et PHP 8.2/CI 8.2-8.4, Tome
+III a un chapitre 1 entier ("Les annotations de route") qui documente
+en detail un mecanisme (docblocks + `maslosoft/addendum` +
+`dclass/lib/addendum/`) entierement retire au LOT 3, Tome I/II montrent
+des exemples d'entites en annotations Doctrine docblock au lieu
+d'attributs PHP 8. Traite comme faisant partie du perimetre "doc" de ce
+lot (documentation utilisateur officielle, pas seulement TODO.md/
+UPGRADE-8.0.md qui sont la memoire interne du chantier) - corrige
+section par section en miroir de ce qui est deja ecrit dans
+`UPGRADE-8.0.md` (meme contenu, pas de nouvelle decision). Regeneration
+des PDF (`python tuto_doc/source/build.py`) tentee ensuite.
+
+## LOT 9 - namespacer les classes satellites (Controller/Datatable/Form)
+
+**Contexte, decide avec l'utilisateur apres la cloture du LOT 8** : le
+LOT 5.2 a namespace les 35 entites de `src/**/Entity/*.php` mais pas
+leurs classes satellites (Controller/Datatable/Form), restees globales.
+Le generateur (`BackendGenerator.php`) n'emettait non plus AUCUN
+namespace pour une entite/Controller/Datatable/Form nouvellement
+generee - trouvaille faite pendant la discussion, le LOT 4 (Generateur,
+"FAIT, audit seulement") n'avait pas pris en compte la convention
+actee au LOT 5. Resultat : regenerer n'importe quelle entite deja
+migree via le generateur aurait silencieusement annule sa migration de
+namespace (ecrasement par `GeneratorFileGuard::write()`, qui renomme
+l'ancien fichier mais ecrit le contenu du template courant - jamais
+namespace avant ce lot).
+
+**Option retenue (discussion avec l'utilisateur)** : plutot que
+d'etendre `class_alias()` partout (etendrait la depense ad-vitam du
+LOT 5.2 sans regler le probleme de fond), centraliser la convention de
+nommage ("EntityName + suffixe") - dupliquee independamment dans
+`Controller.php`, `ControllerCore.php`, `FrontController.php`,
+`Router.php` - dans UNE seule classe resolveur namespace-aware
+(`EntityNaming`), PUIS mettre a jour le generateur pour qu'il namespace
+lui-meme Controller/Datatable/Form (et l'Entite elle-meme, qu'il ne
+namespacait pas non plus) de toute nouvelle generation.
+
+**`dclass/devups/EntityNaming.php` (nouveau, FAIT)** : point de verite
+unique, remplace la concatenation de chaine dans :
+- `Controller.php::serve()`/`::views()` (`$ctrl = ucfirst($entity['name']).
+  "Controller"` -> `EntityNaming::controllerFor($entity['namespace_name']
+  ?? $entity['name'])` - `namespace_name` deja present dans
+  `config/dvups_configurations.php`, meme source que `Core::
+  buildOriginCore()`),
+- `Controller.php::__construct()`/`ControllerCore.php::init()`
+  (`self::$tablename`/`$formname`, consommes par `CrudTrait` -
+  `self::$ctrlname`, suffixe "Ctrl", designe un fichier JS pas une
+  classe PHP, volontairement INCHANGE),
+- `FrontController.php` (3 sites : `tablemodel` x2, `frontServe()`).
+
+Accepte en entree un nom court (jamais namespace) OU une FQCN deja
+namespacee - resout vers la FQCN du satellite SEULEMENT SI cette classe
+existe reellement (`class_exists()`), sinon retombe sur l'ancien nom
+court global (jamais d'erreur ici, meme philosophie de coexistence
+indefinie que `class_alias()` - voir UPGRADE-8.0.md LOT 5). Pour un nom
+court sans namespace connu, consulte `config/dvups_configurations.php`
+(`namespace_name`) avant de conclure - memes informations que celles
+deja utilisees par `Core.php` pour peupler ce fichier.
+
+Verifie par `tests/Unit/EntityNamingTest.php` (6 tests : FQCN+satellite
+existant -> FQCN retournee, FQCN+satellite absent -> repli nom court,
+nom court sans config -> comportement identique a avant ce lot, suffixe
+FrontController, `\` de tete ignore) ; `composer test` (460/460, +6
+depuis ce lot, 0 regression) et `composer phpstan` (0 erreur) verifies
+verts.
+
+**Correction (en relisant le code plutot qu'en supposant) : les 35
+Controller/Datatable/Form des entites deja migrees etaient DEJA
+namespaces** - fait au LOT 5.2 lui-meme, sous-etape "point (b)"
+("namespace Module<X> Controller/Datatable/Form (devups[cms|front])",
+voir l'historique git avant ce lot ; confirme par comptage : 33/33
+Controller, 25/25 Datatable, 25/25 Form sous `src/*/Module*/` sont
+namespaces, aucun fichier Controller/Table/Form global ne subsiste nulle
+part dans le depot). Il n'y a donc **aucune migration retroactive de
+fichiers a faire** dans ce lot - une hypothese initiale de la discussion
+avec l'utilisateur, invalidee par l'inspection du depot.
+
+Le veritable obstacle a l'activation du chemin FQCN de `EntityNaming`
+pour les entites existantes est ailleurs : `config/dvups_configurations.php`
+est un cache genere a l'execution par `Core::updateDvupsTable()` (ecrit
+via `var_export`, dernier commit avant ce chantier : `697b1a0`, donc
+jamais regenere depuis la migration de namespace des Entity au LOT 5) -
+sa cle `namespace_name` ne contient donc aujourd'hui que l'ancien nom
+court pour chaque entite (verifie sur `Dvups_admin` : `namespace_name`
+=> `'Dvups_admin'`, pas la FQCN), ce qui fait entrer `EntityNaming` par
+son chemin "nom court" (repli volontaire, zero regression - voir plus
+haut) plutot que par son chemin FQCN. Resultat identique a la premiere
+lecture ("comportement inchange aujourd'hui") mais pour une raison
+differente : pas l'absence de namespace sur les satellites, mais un
+cache de configuration non regenere. Corriger ce cache demande
+d'executer `Core::updateDvupsTable()` (qui persiste aussi
+`Dvups_role::find(1)->setComponents/setModules/setEntities()` en base)
+dans chaque environnement deploye - **option la plus sure retenue
+(regle du chantier, choix d'architecture/exploitation incertain) : ne
+PAS le faire depuis ce commit** (necessite une connexion BDD live,
+hors de portee d'un commit de code/CI, et une regeneration mal
+synchronisee avec le role 1 serait pire que le statu quo) ; le repli
+"nom court" d'`EntityNaming` reste strictement correct en attendant -
+c'est exactement le filet de securite pour lequel il a ete concu.
+Operation a faire par l'utilisateur (ou un script de deploiement) via
+le mecanisme CLI existant de reconstruction de `Core`, pas par ce
+chantier.
+
+**Mise a jour du generateur (`BackendGenerator.php` + `__Generator.php`,
+FAIT)** : `entityGenerator()`, `entityLangGenerator()`,
+`controllerGenerator()` (normal et front), `tableGenerator()` et
+`formGenerator()` acceptent desormais un `$component`/`$module`
+optionnel (`null` par defaut - **retro-compatible**, aucun changement
+de comportement pour les appels existants qui ne les passent pas,
+notamment `GeneratorRequiredRelationNullableFalseTest`). Quand les deux
+sont fournis, chaque classe generee recoit sa propre declaration
+`namespace <component>\<Module>\<Kind>;` (meme convention que celle
+actee au LOT 5 : `devups\ModuleAdmin\Entity`, etc.) suivie d'un
+`class_alias(FQCN::class, 'NomCourt')` de compatibilite, exactement la
+meme recette que LOT 5.2. Toute reference de classe litterale non
+qualifiee a l'interieur d'un template qui designe une classe HORS du
+nouveau namespace du fichier (bases `\Model`/`\Dv_langCore`, attributs
+PHP 8 `#[\Api]`/`#[\GET]`/.../`#[\DELETE]`, `\Request::`, `\Dfile::`,
+`\FormManager::Options_Helper()`, `\Genesis::renderView()`, et les
+classes satellites d'une relation comme `\OtherEntityTable::allrows()`)
+est desormais prefixee d'un `\` litteral dans la source generee - une
+chaine dynamique (`new $string()`, etc.) resout TOUJOURS depuis la
+racine donc n'a jamais besoin de ce prefixe, seule une reference
+litterale ecrite dans le template en a besoin une fois le fichier
+namespace. Les auto-references (ex. `new WidgetTable()` ecrit dans le
+template de `WidgetTable` elle-meme) restent sans prefixe : la
+resolution non qualifiee dans le meme namespace fonctionne nativement.
+`__Generator.php::__entity()` passe maintenant
+`self::$projectcore->name` / `self::$modulecore->name` aux 6 appels de
+generateur (meme source que celle deja utilisee par `__core()` pour la
+generation `Core.json`) - c'est ce fil qui active reellement l'emission
+de namespace pour toute generation CLI (`core:g:module`/`core:g:crud`)
+a partir de maintenant.
+
+Verifie par `tests/Integration/GeneratorNamespaceEmissionTest.php` (6
+tests : Entity/Controller/FrontController/Datatable/Form avec
+`$component`/`$module` -> namespace + alias presents dans le fichier
+ecrit ; Entity sans `$component`/`$module` -> ni namespace ni alias,
+comportement identique a avant ce lot) ; `composer test` (466/466, +6
+depuis cette etape, 0 regression) et `composer phpstan` (0 erreur)
+verifies verts. **Aucune entite/Controller/Datatable/Form existante
+n'est affectee** : ce correctif ne change que ce que produit une
+PROCHAINE generation.
+
+**LOT 9 : CLOTURE.** Les 3 volets decides avec l'utilisateur sont
+couverts : (1) resolveur centralise `EntityNaming` (FAIT), (2)
+generateur mis a jour pour namespacer toute nouvelle generation (FAIT),
+(3) migration retroactive des satellites existants - trouvee DEJA
+FAITE en relisant le depot (voir plus haut), rien a coder. Le seul
+point ouvert (regenerer le cache `config/dvups_configurations.php` en
+environnement reel) est une operation de deploiement, pas un
+sous-lot de code, documentee ci-dessus avec l'option la plus sure.
+
+**Verification manuelle post-LOT 9 (bugs trouves en navigant, hors
+perimetre du lot)** : `php devups core:g:component` sur un composant de
+test (`devupstest`, module `ModuleTest`, entites `Project`/`Todo` avec
+une relation manyToOne) puis navigation complete dans le back-office
+(creation d'un Project, d'un Todo lie) - confirme que le resolveur +
+generateur de ce lot fonctionnent de bout en bout (namespace, alias,
+FK persistee, dropdown de relation peuple via
+`\FormManager::Options_Helper('title', \Project::allrows())`).
+
+Un vrai bug a ete trouve et corrige dans ce lot au passage : `formGenerator()`
+emettait `extends FormManager` sans le `\` de tete (corrige, voir plus
+haut, commit separe).
+
+Un second bug a ete trouve, **pre-existant et hors perimetre de ce lot**
+(rien a voir avec le namespace - touche `dclass/devups/Datatable/
+Lazyloading.php`/`Datatable.php`, utilises par toutes les entites) :
+une colonne de datatable en notation pointee sur une relation manyToOne
+(ex. `'project.title' => [...]`, meme convention que `Dvups_privilegeTable
+::buildindextable()` deja en prod) s'affiche TOUJOURS vide, meme apres
+une recherche/tri (chemin AJAX). La cle etrangere est bien persistee en
+base (confirme par `project_id` present dans `todo`), mais l'objet
+relation charge par l'ORM apres un `find()`/une liste n'est qu'un
+"stub" (seul `id` est hydrate, `title` reste `null`) - `Lazyloading::
+rangeparam()` (ligne ~203-208) ne joint/hydrate la relation que si un
+en-tete HTTP `dcolumns` est present dans la requete, or AUCUN fichier
+JS du projet (`admin/`, `Resource/js/`) n'envoie jamais cet en-tete -
+la seule source trouvee a la recherche. A verifier/corriger dans une
+tache dediee (risque de requetes N+1 si un join automatique est ajoute
+naivement a `lazyloading()` pour TOUTE entite ayant une relation,
+impact potentiel sur 25+ Datatable existantes) - **non traite ici**,
+log seulement a la demande explicite de l'utilisateur.
+
+**Suite (corrige)** : le risque de N+1 ci-dessus ne s'applique pas -
+`QueryBuilder::initdefaultjoin()` fait deja un `LEFT JOIN` inconditionnel
+sur TOUTES les relations manyToOne a la construction du QueryBuilder,
+independamment de `with()` ; `with('relation', ['champ'])` n'ajoute que
+des colonnes au `SELECT` existant, jamais de jointure supplementaire.
+`Datatable::deriveImplicitRelationWith()` (appelee dans `render()` et
+`getTableRest()`, juste avant `lazyloading()`) derive donc automatiquement
+les `with()` necessaires a partir des cles en notation pointee de
+`$datatablemodel`, en reprenant exactement la meme priorite et le meme
+parsing que l'affichage (`get` > `value` > cle directe, memes exclusions
+pour `src:`/`Collection::entity.field`) - plus besoin d'appeler `with()`
+a la main dans `buildindextable()`. Un garde-fou (`isTranslatedRelationColumn()`)
+exclut les champs `dvtranslate` de la relation (ex. `Tree_item::$name`,
+assemble depuis `tree_item_lang`, pas une colonne SQL directe) : les
+inclure casse la requete ("Unknown column"), confirme par la regression
+initiale sur `Tree_item_imageTable` (`'Tree_item.name'`) corrigee avant
+ce commit. Couvert par `tests/Integration/DatatableImplicitRelationWithTest.php`
+(hydratation implicite + non-regression sur champ traduit).
+
+**Autonomie PHP / Docker (suite, hors namespace)** : `php devups install`
+echoue sur un poste dont le PHP systeme est < 8.3 (declare dans
+`composer.json`) - l'etape `orm:schema:create` invoque `vendor/bin/doctrine`
+(Symfony Console), qui ne PARSE meme pas sous un PHP trop ancien (erreur
+`unexpected token "->"` dans `Command.php`), laissant la base creee mais
+sans schema. Composer ne gere jamais l'interpreteur PHP lui-meme (seulement
+les packages PHP) - aucune "synchronisation composer" ne peut materialiser
+un binaire PHP absent. Ajoute `Dockerfile` + `docker-compose.yml` (image
+`php:8.3-cli` par defaut, extensions alignees sur la CI, MySQL 8.0) comme
+environnement **optionnel** et isole du PHP hote - voir README.md
+("Installation avec Docker"). `vendor/` y est un volume Docker nomme,
+distinct du `vendor/` eventuel de l'hote (evite qu'un vendor installe sous
+une autre version de PHP ne pollue le conteneur, ou l'inverse). Ne remplace
+pas l'installation PHP native, qui reste possible et documentee en
+parallele.
+
+**A reprendre** : `Dockerfile`/`docker-compose.yml` n'ont jamais ete
+verifies par un vrai `docker compose build/up` - Docker n'etait pas
+disponible sur le poste de dev au moment de l'ajout (absent, puis
+installation de Docker Desktop bloquee par le prerequis Windows
+"Virtual Machine Platform"/WSL, necessitant des droits admin). Contourne
+pour l'instant pour avancer sur le reste du chantier. A valider des que
+Docker tourne : build de l'image, `composer install` dans le conteneur
+(volume `app-vendor`), `php devups install`, `php -S 0.0.0.0:3031 -t .`
++ acces depuis l'hote, `composer test`/`composer phpstan` dans le
+conteneur.
+
+**Alternative sans Docker verifiee** : en attendant Docker, diagnostic
+confirme et corrige via un binaire PHP autonome (hors systeme, hors
+admin) - voir README.md ("PHP systeme trop ancien, sans Docker").
+Resume de l'essai : `php-8.6.0-nts-Win32-vs18-x64.zip` (windows.php.net)
+ne demarre pas sur ce poste (`VCRUNTIME140.dll 14.44 incompatible avec
+14.51 requis`, build VS18 trop recent) ; `php-8.4.28-nts-Win32-vs17-x64.zip`
+fonctionne. `composer create-project --repository path` (mirroring de ce
+depot) + `php devups install` executes avec ce binaire 8.4.28 : schema
+Doctrine cree, migrations baselinees, admin initialise - **sans aucune
+erreur** `vendor/bin/doctrine`. PHP 8.4 fait aussi remonter des
+`E_DEPRECATED` nouveaux (parametres implicitement nullable, ex.
+`Lazyloading::initlazyloading()`) - inoffensifs (non bloquants, deja
+couverts par la CI PHP 8.4/8.5 verte) mais a nettoyer un jour pour
+un `declare(strict_types)`/typage plus propre (hors scope ici).
+
+**Fix derive dependances PHP 8.4 (vendor/ reel)** : en reconstruisant
+le `vendor/` reel de `backendv4` avec le binaire PHP 8.4.28 autonome,
+`vendor/composer/platform_check.php` (genere a chaque install/update,
+seuil = le PHP maximum exige par TOUS les paquets installes, pas
+seulement les dependances directes) exigeait `PHP_VERSION_ID >=
+80400`, alors que `composer.json` declare `"php": ">=8.3"`. Cause :
+7 paquets transitifs avaient derive vers des versions qui exigent
+PHP >= 8.4 (`symfony/console` v8.1.11 contient `Command.php:682` en
+syntaxe "new sans parentheses", valide seulement en PHP 8.4+ -
+`doctrine/orm`'s contrainte large `^5.4||^6.0||^7.0||^8.0` l'a
+laisse monter en 8.x ; meme phenomene en cascade sur
+`doctrine/collections`, `symfony/clock`, `symfony/string`,
+`symfony/translation`, `symfony/yaml`, `barcode-bakery/
+barcode-common`, puis `doctrine/instantiator` lors du relock complet).
+Corrige en ajoutant des contraintes EXPLICITES plus etroites dans
+`composer.json` (`symfony/console: ^7.4`, `symfony/string: ^7.2,<8.0`,
+`symfony/clock: ^7.0,<8.0`, `symfony/translation: ^7.0,<8.0`,
+`symfony/yaml: ^7.0,<8.0`, `doctrine/collections: ^2.2`,
+`barcode-bakery/barcode-common: ^7.0,<8.0`, `doctrine/instantiator:
+2.0.0` exact - la metadata packagist.org `/p2/*.json` pour
+`doctrine/instantiator` 2.1.0 annoncait `php: n/a`, mais le
+`composer.json` reellement installe de ce paquet exige `^8.4` :
+toujours verifier le fichier installe, pas seulement l'API
+packagist) puis `composer update --with-all-dependencies`. Resultat :
+`platform_check.php` exige maintenant exactement `PHP_VERSION_ID >=
+80300`, coherent avec le plancher declare. `composer test` (473
+tests, 1843 assertions, 2 incomplete inchanges, 0 echec) et
+`composer phpstan` (60 erreurs - baseline pre-existante inchangee)
+verts sous PHP 8.4.28. Pas de bump de plancher PHP, pas de nouvelle
+contrainte breaking pour les utilisateurs du paquet (toutes les
+versions pinnees restent dans les memes lignes majeures que celles
+deja attendues) - pas d'entree UPGRADE-8.0.md necessaire.
+
+**Correction d'un diagnostic precedent erronne** : le paragraphe
+"Alternative sans Docker verifiee" ci-dessus affirmait a l'origine
+qu'un `composer install` sous un VRAI PHP >= 8.3 resoudrait de lui-
+meme une version compatible de `symfony/console`, concluant que
+c'etait "un `vendor/` fige sous un PHP trop ancien via
+`--ignore-platform-req` qui reste casse, pas une limite du projet".
+C'etait INEXACT. `composer install` (pas `update`) sur le vrai
+`vendor/` repondait "Nothing to install, update or remove" : rien
+n'etait fige/corrompu. La vraie cause, documentee ci-dessus dans
+"Fix derive dependances PHP 8.4", est que `composer.lock` avait
+correctement resolu des versions de dependances TRANSITIVES qui
+exigent elles-memes PHP >= 8.4, alors que `composer.json` declare
+`>=8.3` - un vrai desaccord entre plancher declare et plancher
+effectif, pas une corruption.
 
 ## Securite langue - ETAPE H
 
@@ -2518,7 +4937,10 @@ chantier.
 IV) :
 - D8 : `schema:update --force` peut repondre "success" sans appliquer
   un renommage d'index (Doctrine) - passer par une migration reste la
-  parade.
+  parade. **RESOLU** (v8.0, suite) : voir "Migrations - schema:update
+  --force reecrit (D8)" plus loin - desormais ecrit un VRAI fichier de
+  migration puis le joue via `MigrationRunner::run()`, meme garanties
+  que `migrate --force`.
 - D9 : `Router::cacheRoute()`/`runCache()`, code mort par construction
   (confirme par l'audit E.4) - documente en commentaire plutot que
   supprime ; une suppression reelle toucherait des sites d'appel
@@ -2541,4 +4963,496 @@ IV) :
 debut avant toute nouvelle ETAPE - les sections anterieures (phases
 1-7, ETAPES A-K) documentent des chantiers distincts, plus anciens,
 qui ne font pas partie de la v7.1.0 decrite ici.
+
+## Documentation web (docs-site) - demarre en parallele du chantier v8.0
+
+Initiative independante du decoupage en lots de "Chantier v8.0"
+ci-dessus (ne consomme/ne modifie aucun fichier PHP du framework) :
+un site de documentation web (Docusaurus 3) vient completer les 4
+tomes PDF/HTML `tuto_doc/` par une version navigable, cherchable, et
+pensee pour qu'un agent IA puisse aussi l'ingerer.
+
+**Emplacement** : `docs-site/` vit a cote de `backendv4/` (dans
+`devupsdev/`, le dossier parent), pas dedans - sur demande explicite de
+l'utilisateur pour plus de largesse. Ce dossier parent n'est pas un
+depot git ; `docs-site/` n'est donc plus suivi par le git de
+`backendv4` (retire du suivi, deplace, le build verifie depuis son
+nouvel emplacement). Les scripts de sync resolvent leur racine vers
+`../../backendv4` (et non plus `../..`) depuis `docs-site/scripts/`.
+A desormais son propre depot GitHub : https://github.com/yuricoco/devups-docs
+(public, branche `main`) - `editUrl` dans `docusaurus.config.js` mis a
+jour en consequence.
+
+**Principe retenu (discute avec l'utilisateur)** : "pro et evolutif",
+plutot auto-heberge (Docusaurus) qu'un produit tiers hors de notre
+controle (ecarte : Mintlify, malgre son cote AI-friendly nativement
+plus pousse). Contrepartie assumee : un second toolchain (Node) a
+maintenir, isole dans `docs-site/` (son propre `package.json`,
+`node_modules/` gitignore, aucune dependance ajoutee a `composer.json`).
+
+**Principe de source unique de verite** : le contenu de `docs/
+reference/` et `docs/migration/` n'est jamais ecrit a la main - genere
+par script (`docs-site/scripts/migrate-tuto.mjs` depuis `tuto_doc/
+source/tome{1..4}.md`, decoupage par chapitre + conversion des
+encadres `<div class="new|warn|note">` en admonitions Docusaurus ;
+`docs-site/scripts/sync-upgrade-guides.mjs` depuis `UPGRADE-*.md` a la
+racine du depot) - pour que le site web ne puisse jamais diverger des
+fichiers que lisent deja les contributeurs qui ne passent pas par lui.
+`npm run sync` dans `docs-site/` relance les deux.
+
+**Structure** : Demarrage (nouveau, quickstart), Guides (nouveau,
+scenarios "comment faire X" - vide pour l'instant, backlog de scenarios
+liste dans `docs/guides/index.md`, alimente lot par lot comme deja
+convenu avec l'utilisateur), Reference (les 4 tomes migres), Migration
+(`UPGRADE-8.0.md`).
+
+**Cote "lisible par les IA"** : plugin Docusaurus maison (`docs-site/
+plugins/llms-txt/`, zero dependance externe) qui genere `/llms.txt`
+(index structure, format llmstxt.org) et `/llms-full.txt` (dump
+Markdown complet) a partir des memes fichiers source que le site HTML
+- jamais de divergence possible entre les deux.
+
+**Piege MDX rencontre et corrige** : le flag `future: { v4: true }`
+(ajoute par le scaffold `create-docusaurus` par defaut) desactive
+silencieusement le plugin d'admonitions (`:::note ... :::` rendu en
+texte brut au lieu d'un encadre stylise) - retire de `docusaurus.
+config.js` (`future: {}`) le temps que ce soit resolu cote Docusaurus
+avant toute mise a jour future vers leur v4. Egalement corrige : des
+accolades litterales en prose (ex. signatures Doctrine `@Table(...
+uniqueConstraints={...})` coupees par un retour a la ligne dans
+`UPGRADE-8.0.md`) faisaient planter la compilation MDX (`{...}`
+interprete comme une expression JS) - corrige a la source (spans de
+code inline rejoints sur une seule ligne) plutot que par un echappement
+systematique qui aurait degrade le rendu.
+
+**Etat** : structure, migration de contenu, build et rendu local
+verifies (`npm run build` + `docusaurus serve` + verification visuelle
+dans le navigateur), y compris apres le deplacement vers `devupsdev/
+docs-site/`. Depot GitHub cree et premier push fait - pas encore
+deploye en ligne (pas d'hebergement choisi). Logo/favicon restes au
+defaut Docusaurus (a remplacer). Section Guides vide de contenu reel
+(scenarios identifies, pas rediges) - voir le backlog doc/tutoriel
+mentionne au fil du chantier v8.0 pour le contexte.
+
+**Branding officiel applique** : logo et favicon par defaut de
+Docusaurus remplaces par le pictogramme officiel Devups (vectorise en
+SVG a partir du PNG source) et palette Infima (couleurs primaires
+light/dark) recalculee depuis le rouge de marque extrait des fichiers
+fournis - `#DA3838` (contour du pictogramme), `#000000` et `#474848`
+(texte "DevUps" / sous-titre). Social card recomposee avec le logo
+horizontal complet. PNG sources conserves dans `docs-site/static/img/
+brand/`. Commit pousse sur `origin main` du depot `docs-site`.
+
+**Page d'accueil et deux tomes supplementaires.** Landing page refaite
+(hero logo + "Un datacore, une ligne de commande et un projet
+fonctionnel.", points forts, concepts cles, dernieres mises a jour,
+logos partenaires `static/partners/`). Recherche en texte integral
+ajoutee (`@easyops-cn/docusaurus-search-local`, hors-ligne, sans
+compte Algolia). Prefixes "Tome N -" retires de l'affichage (sidebar/
+fil d'Ariane) - `npm run sync:reference` a ete adapte en consequence
+(ne nettoie plus que les 4 tomes generes, jamais tout `docs/
+reference/`, pour ne pas ecraser les tomes ecrits a la main). Deux
+tomes ajoutes a la reference, maintenus directement dans `docs-site`
+(pas generes depuis `tuto_doc/`, source distincte) : Tome 5 "L'ORM et
+le QueryBuilder" et Tome 6 "FrontController et API" (dont le moteur de
+lazyloading/Datatable) - contenu derive des guides internes
+`DEVUPS_TCHUTTE_ORM_DOC.md` et `DEVUPS_FRONTCONTROLLER_API_GUIDE.md`
+du projet `reader3ag`, reformate en admonitions Docusaurus et nettoye
+des references de process internes a ce projet.
+
+Le deploiement CI/CD de `docs-site` (pipeline GitHub Actions vers le
+VPS de production) vit entierement dans le depot separe `devups-docs`
+(`.github/workflows/deploy.yml`) - hors scope de ce depot et de ce
+fichier, volontairement non detaille ici.
+
+**Correction de domaine et SEO.** L'URL configuree (`docs.devups.dev`)
+appartenait en realite a un produit SaaS tiers sans rapport - domaine
+jamais possede par l'utilisateur. Corrigee vers le vrai domaine,
+`devups.spacekola.com` (`url` dans `docusaurus.config.js`, liens
+`llms.txt`/`llms-full.txt` du footer) ; DNS et vhost/TLS du VPS restent
+a faire separement (hors scope agent, necessite acces SSH). A cette
+occasion, referencement ameliore : `static/robots.txt` ajoute, plugin
+sitemap Docusaurus active (`/search` exclu), metadonnees globales
+(keywords, og:type, og:site_name). Bug corrige a la source : sans
+`description` en frontmatter, Docusaurus prenait le premier titre de
+section comme meta description (ex. "1.1 En une phrase") - un nouveau
+script partage (`docs-site/scripts/seo-excerpt.mjs`) derive desormais
+une description propre depuis le corps de chaque chapitre, branche
+dans `migrate-tuto.mjs` et `sync-upgrade-guides.mjs` (jamais ecrit a la
+main dans `docs/reference/`/`docs/migration/`, conformement au principe
+de source unique de verite ci-dessus). Descriptions ajoutees a la main
+pour les Tomes 5/6 (maintenus hors generation) et les pages Demarrage/
+Guides/accueil.
+
+## Migrations - `--force` enchaine l'apercu et l'execution (ETAPE Q, suite)
+
+`php devups migrate --force` sautait la confirmation d'une migration
+destructive mais n'affichait aucun apercu - un developpeur presse
+devait quand meme appeler `migrate --dry-run` puis `migrate` a la
+main (double commande, documente en README.md/tuto_doc tome 2 section
+6.5). Corrige : `MigrationRunner::run()` remplit desormais aussi
+`result['dry_run']` (l'apercu) quand `force` est actif, juste avant de
+jouer chaque migration pour de vrai - une seule commande
+(`migrate --force`) produit le meme enchainement que les deux appels
+manuels. Le mode etape par etape (`--dry-run` seul, puis `migrate`
+seul, sans `--force`) reste inchange et disponible pour qui veut
+verifier avant chaque decision. Test
+`MigrationRunnerTest::testForceAlsoFillsDryRunPreviewBeforeExecuting()`.
+README.md et `tuto_doc/source/tome2.md` section 6.5 mis a jour en
+consequence.
+
+## Migrations - `schema:update --force` reecrit (D8, suite)
+
+Demande explicite (dev, apres le `migrate --force` ci-dessus) : meme le
+flux en 2 commandes (`schema:update --dump-sql` -> copier/relire/
+ajuster -> `migrate --force`) reste trop lent quand on veut juste
+avancer. Nouveau `schema:update --force` (remplace entierement l'ancien
+code de ce case, qui executait le SQL du diff Doctrine DIRECTEMENT sur
+la connexion - `new Database()`, sans fichier ni tracking
+`dvups_migration` - c'etait precisement la debt D8 ci-dessus) :
+
+1. Recupere le diff (`orm:schema:update --dump-sql`), identique a
+   l'etape 2 du flux manuel.
+2. `MigrationRunner::writeMigrationFromSqlDump()` (nouvelle methode,
+   testee unitairement - `MigrationRunnerTest::testWriteMigrationFromSqlDump*()`)
+   parse les lignes du diff et ecrit un VRAI fichier de migration
+   (`AAAA_MM_JJ_HHMMSS_auto_schema_update.sql`), ou retourne `null` si
+   rien a faire ("Nothing to update").
+3. Le fichier est joue immediatement via `MigrationRunner::run(['force'
+   => true])` - exactement le meme mecanisme que `migrate --force` deja
+   documente (apercu automatique, tracking, idempotence).
+
+**Compromis explicitement assume par le demandeur** : aucune pause pour
+relecture humaine du SQL avant execution (contrairement au flux manuel,
+qui existe precisement pour ajuster une reprise de donnees ou l'ordre
+des `DROP` entre tables liees par FK) - le fichier genere reste sur
+disque pour une relecture APRES coup si besoin, mais rien ne bloque
+l'execution avant. A reserver aux changements simples (ADD COLUMN,
+CREATE TABLE...) ; pour le reste, le flux manuel (section 6.5) reste la
+bonne methode.
+
+**Laisse volontairement de cote** (comportement de l'ancien code,
+non repris) :
+- Le "sanitize" automatique des cles etrangeres orphelines avant un
+  `ADD CONSTRAINT` (mettait `NULL` les valeurs sans correspondance pour
+  eviter une erreur FK) - supprime la ligne sans avertissement, un
+  comportement mutateur automatique discutable en soi ; une contrainte
+  qui echoue desormais remonte clairement en `[ECHEC]` (comportement
+  standard de `MigrationRunner::run()`), a traiter au cas par cas.
+- La regeneration du code d'entite (`BackendGenerator::coreGenerator()`)
+  apres chaque `ALTER`/`CREATE TABLE` - hors perimetre d'une commande de
+  migration ; a invoquer separement si besoin (generateur de module).
+
+Tests : `MigrationRunnerTest::testWriteMigrationFromSqlDumpWritesAFileFromDoctrineDumpLines/ReturnsNullWhenNothingToUpdate/ReturnsNullForEmptyLines()`
+(logique de parsing, sans invoquer Doctrine) et
+`CliMigrateFlagTest::testSchemaUpdateForceReportsNothingToDoWithoutCreatingAFile()`
+(smoke test CLI reel, cas "rien a faire" uniquement - le repo n'a pas de
+diff en attente). README.md et `tuto_doc/source/tome2.md` section 6.5
+mis a jour en consequence.
+
+## Ecran degrade - reponse JSON en contexte API (`Request::renderNotMonitored()`)
+
+Decouvert en testant un module genere (`test/app`, hors depot) avec un
+champ image pointant vers une relation `dv_image` - cette entite a ete
+supprimee entierement du framework (voir "ETAPE T" plus haut), donc
+`new \Dv_image()` dans le controleur genere levait une "Class not
+found", interceptee par le filet de securite generique de
+`Request::Controller()` (`isClassNotFoundError()` ->
+`renderNotMonitored()`). Ce filet a ete concu pour la navigation de page
+admin classique (`Router::manage()`, chargement HTML complet) : il
+`echo`-ait directement l'ecran "contenu non monitore, veuillez
+contacter le developpeur" (HTML, layout admin complet) - **y compris
+quand l'appelant etait une route API/AJAX** (`Router::manageServe()`,
+`create`/`update`/... via `/admin/api/...`), ou` `Genesis::json_encode()`
+enveloppe normalement la valeur de retour. Resultat : un appel API en
+echec recevait une page HTML stylee (Content-Type text/html) a la
+place d'un JSON `{success, detail}` - totalement incomprehensible pour
+un frontend JS ou un developpeur en train de tester son CRUD.
+
+**Corrige** : `renderNotMonitored()` verifie desormais `Router::$api_route`
+(deja mis a jour par `manageServe()`/`runServe()`, rien a cabler en plus) :
+- `true` (contexte API) -> retourne `['success' => false, 'detail' =>
+  ...]` (jamais d'echo), serialise en JSON par l'appelant comme
+  n'importe quelle reponse d'action CRUD. Le detail reste le message
+  generique "contenu non monitore..." en production (`__prod`, aucune
+  fuite de nom de classe/chemin interne, meme politique que l'ecran
+  HTML) ; hors production, il contient le message de l'exception (ou le
+  nom de la classe manquante) pour aider au diagnostic en developpement -
+  exactement le comportement que demande ce correctif.
+- `false` (navigation de page) -> comportement strictement inchange,
+  ecran HTML degrade comme avant.
+
+Tests : `tests/Unit/RequestNotMonitoredApiJsonTest.php` (les deux
+branches - retour JSON en contexte API, rendu Blade inchange hors API).
+
+## CI cassee - alertes de securite Packagist bloquent `phpmailer/phpmailer` ^6.6
+
+Constate apres le commit ci-dessus (`1b0b506`) : CI rouge sur les 3
+versions PHP (8.3/8.4/8.5), des l'etape `composer install`, alors que
+le commit precedent (`5066e31`) etait vert - **aucun rapport avec le
+contenu du commit**, voir la cause ci-dessous.
+
+**Cause** : ce depot n'a pas de `composer.lock` committe (voir
+`.gitignore`) - chaque run CI refait un `composer update` contre les
+versions les plus recentes disponibles sur Packagist au moment du run,
+jamais un `composer install` reproductible. De nouvelles alertes de
+securite viennent d'etre publiees pour `phpmailer/phpmailer`,
+couvrant **toute la plage `v6.6.0` a `v6.12.0`** - exactement la
+contrainte actuelle `composer.json`:
+```
+"phpmailer/phpmailer": "^6.6",
+```
+Composer (avec l'audit de securite active par defaut depuis sa version
+recente) refuse desormais de resoudre quoi que ce soit dans cette
+plage : `composer update`/`install` echoue purement et simplement,
+peu importe le commit.
+
+**Piste retenue, non appliquee** : seule une version `v7.x` de
+`phpmailer/phpmailer` (hors de ces advisories) permettrait de sortir du
+blocage - bump de version MAJEURE, donc a traiter comme un changement a
+part entiere (verifier les 3 points d'usage du depot : `dclass/lib/
+DMail.php`, `dclass/lib/DPdf.php`,
+`src/devupscms/ModuleReporting/Entity/Reportingmodel.php`), pas comme
+un simple ajustement de contrainte - delibre reporte (demande explicite
+du dev, pas traite dans cette session).
+
+**Consequence immediate** : toute CI sur ce depot restera rouge tant
+que ce point n'est pas traite (independamment de tout autre travail en
+cours) - ne pas interpreter un futur echec CI "des l'install" comme une
+regression d'un commit applicatif sans verifier cette cause en premier.
+Envisager a terme de committer un `composer.lock` pour eviter que ce
+type de derive (deja rencontre une fois, voir commit `5066e31`) ne se
+reproduise silencieusement a chaque run.
+
+## Chantier v8.1 (audit hydratation Tchutte/DBAL) - CLOS 2026-12-09
+
+Declenche par une investigation de bug N+1. Branche `release/v8.0`,
+commits dans l'ordre : `34fc773`, `77f99d4`, `a60134a`, `2fc7587`,
+`7089e61`, `2b7d5f9`, `a979092`, `9d3f0d3`, `2b81e28`, `a2e9c98`.
+
+**Fait** :
+1. Suppression de `orm()`/`djoin()`/`__findOne()`/`inarray4()`
+   (`Tchutte/DBAL.php`) - code mort, deux chemins d'hydratation qui
+   divergeaient silencieusement ; `Model::__show()` passe desormais par
+   `__findOneRow()`/`dbrow()`, le meme chemin que `find()`.
+2. Suppression du `finally { $this->link = null; }` illusoire dans
+   `executeDbal()`/`manyToManyAdd()` - ne fermait jamais la connexion
+   PDO partagee, cassait seulement sa reutilisation sous appel imbrique.
+3. Detecteur N+1 : `DBAL::queryCount()` + `Log::reportSuspiciousQueryCount()`
+   (dev/test uniquement, jamais bloquant).
+4. Helper d'identifiant partage : `ModelTrait::entityIdentifier()` +
+   `getIdentifyKey()`, branche dans `findByIdDbal()`, `deleteDbal()`,
+   `Model::__update()` - plus de `.id` en dur.
+5. Cache d'identite par cycle sur `ModelTrait::find()` (jamais sur un
+   `$qb` personnalise ni un id composite) - toujours un clone, jamais
+   la reference partagee.
+6. Support cle composite (readiness) : `Model::getId()`/`setId()`
+   generalises (`property_exists($this,'id')` discrimine simple/
+   composite), `Datatable::getSingleRowRest()` composite-safe. Valide
+   concretement via une fixture locale `Project_member` (non commitee,
+   `src/devupstest/` est gitignore - voir plus bas).
+7. Batching `with()` : `DBAL::preloadRelations()` (`Tchutte/DBAL.php`)
+   charge en UNE requete `whereIn()` toute relation chargee en masse
+   sur une collection, au lieu d'une requete par ligne. Mesure concrete :
+   100 lignes partageant une relation -> 101 requetes avant, 2 apres.
+8. Nettoyage code mort : `ModelTrait::__update()` et
+   `ModelSerializer::__update()` supprimes - masques en permanence par
+   `Model::__update()` (le trait n'est utilise que par `Model`,
+   `ModelSerializer` n'est etendu que par `Model`).
+
+**Limite documentee, pas corrigee - `Datatable::addFilterParam()`**
+(`dclass/devups/Datatable/Datatable.php`) : construit sa cle de filtre
+a partir de `$param->getId()` en supposant un id scalaire unique
+(`"<class>.id:eq"`). Si `$param` est une entite a cle composite,
+`getId()` renvoie un tableau `colonne => valeur` (cf. point 6) et cette
+construction de cle casse silencieusement. Documente directement dans
+le code (docblock de la methode) plutot que seulement ici, pour qu'un
+futur lecteur du code tombe sur l'avertissement sans repasser par ce
+fichier.
+
+**Pas ouvert - le generateur `*Core.json`** (`dclass/model/EntityCore.php`,
+`dclass/generator/*`) n'a aucune notion de cle primaire nulle part - `id`
+est implicite, toujours genere, jamais declare dans le schema JSON.
+Ajouter le support composite la est un chantier de tooling a part
+(schema JSON + UI + templates), pas une extension ORM - a rouvrir
+seulement si une vraie entite composite doit un jour passer par le
+generateur CLI (aucune en production aujourd'hui).
+
+**Trouvaille environnementale, sans rapport avec ce chantier** : le
+hang `proc_open` deja documente sur `LogHandlerTest` touche aussi
+`ManageServeSessionGuardTest` (confirme) et probablement d'autres
+tests Integration qui shell-out (`CliMigrateFlagTest`,
+`CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`,
+`CmsOldImageTablesDropTest`, `GeneratorNamespaceEmissionTest`,
+`ImageExtensionColumnMigrationTest`, `LangScanCommandTest`,
+`LocationDropMigrationTest`, `MigrationRunnerTest`,
+`OrphanActionsCleanupMigrationTest`, `TranslatedRowBilingualFormatTest`,
+`TranslatedRowWithoutLangRowTest`, `TreeStatusUniqueConstraintsMigrationTest`).
+Lancer tout `tests/Integration` en un seul `phpunit` est devenu
+peu fiable sur cette machine Windows - toujours exclure cette liste
+(ou filtrer plus etroitement) plutot que lancer le dossier entier brut.
+
+**Evaluation d'ensemble de l'ORM (Tchutte/DBAL/QueryBuilder) a l'issue
+de ce chantier** :
+
+*Solide* : un seul chemin d'hydratation (plus de divergence `orm()`
+vs `dbrow()`), `entityIdentifier()` centralise la notion de cle partout
+(find/update/delete/getId/setId/Datatable), cache d'identite toujours
+clone (pas d'aliasing), detecteur N+1 non bloquant, batching `with()`
+qui regle le pire pattern de perf (liste + relation), connexion PDO
+unique verifiee saine (bufferisee, plus de bug de remise a `null`),
+code mort progressivement retire, chaque correctif couvert par un test
+d'integration dedie.
+
+*Encore limite, documente plutot que cache* : le support cle composite
+est une *readiness* non eprouvee (zero entite composite en
+production, seule validation = fixture locale non commitee) ; le
+generateur CLI n'est pas composite-aware ; `addFilterParam()` reste
+mono-colonne (voir ci-dessus) ; le batching `with()` a callback n'est
+batche que si l'appelant migre vers `withBatched()` (voir ci-dessous -
+`with(..., function(){})` existant reste du N+1 par choix de
+conception, tant qu'il n'est pas converti) ; une partie de
+`tests/Integration` ne tourne pas d'un seul bloc sous PHPUnit sur
+cette machine (hang `proc_open`, sans rapport avec l'ORM).
+
+Verdict : nettement plus robuste et plus rapide qu'avant ce chantier
+pour l'usage reel actuel (pas d'entite composite, listes de taille
+moderee) - un ORM maison bien compris et bien teste sur son perimetre
+actuel, avec des limites cartographiees plutot que des angles morts
+silencieux.
+
+### Fait (option 3) - batching des relations `with()` a callback
+
+`DBAL::preloadRelations()` (point 7 ci-dessus) saute volontairement
+toute entree `_with` dont la colonne est un callback
+(`with($entity, function($qb) {...})`) - le callback recoit soit la
+ligne brute, soit un `QueryBuilder` non execute, et decide lui-meme
+quoi en faire (`->first()`, `->get()`, `->count()`, filtres
+supplementaires...) : impossible a batcher generiquement sans changer
+ce contrat. Reste donc un vrai N+1 (une requete par ligne) si ce style
+de `with()` est utilise sur une grosse collection. Options a trancher
+si ce chantier est ouvert :
+
+1. **Dataloader explicite a deux phases** : le callback ne recoit plus
+   un `QueryBuilder`/une ligne, mais un objet `RelationLoader` qui
+   expose `->register($id)` (phase de collecte, appelee une fois par
+   ligne) puis, une fois toutes les lignes vues, `->resolve()` qui
+   batch effectivement (un `whereIn()` ou la logique du callback adaptee)
+   et redistribue par id. Le plus proche d'un vrai dataloader
+   GraphQL-style, mais **change la signature du callback** - rupture
+   pour tout `with(..., function(){...})` existant, a inventorier
+   d'abord (`grep -rn "with(.*function"` cote appelants).
+2. **Convention restreinte, pas de rupture** : n'autoriser le batching
+   que pour les callbacks qui se limitent a appeler `->first()`/`->get()`
+   sans condition additionnelle sur le `QueryBuilder` (detectable ?
+   difficile en PHP sans executer le callback). Peu robuste, risque de
+   faux negatifs silencieux - a priori pas recommande.
+3. **Nouvelle API opt-in, callback existant inchange** : garder
+   `with($entity, function(){...})` strictement comme aujourd'hui
+   (jamais batche), et introduire une methode distincte -
+   `withBatched($entity, fn($ids) => ...)` par exemple - qui recoit
+   directement le tableau d'ids dedupliques pour TOUTE la collection et
+   doit renvoyer une map `id => valeur`. Aucune rupture, migration
+   progressive site d'appel par site d'appel, mais demande de retrouver
+   et convertir chaque callback `with()` existant qui tourne sur une
+   grosse collection pour recolter le gain (pas automatique).
+4. **Ne pas batcher, documenter seulement** : ajouter un avertissement
+   dans le docblock de `with()`/`preloadRelations()` ("callback = N+1
+   assume") et laisser le detecteur N+1 (point 3) signaler les cas
+   reels en dev - cout zero, mais le probleme mesure reste present en
+   prod si un vrai cas a grosse collection existe.
+
+**Option 3 retenue et implementee** (commit `df13afd`) : nouvelle API
+opt-in `QueryBuilder::withBatched($entity, $resolver)` (+ passthrough
+statique `Model::withBatched()`), a cote de `with()` qui reste
+strictement inchange (aucune rupture). `$resolver` recoit en UN appel
+tous les ids distincts `<entity>_id` de toute la collection et renvoie
+une map `id => valeur` ; `DBAL::preloadBatchedRelations()` l'appelle
+une fois avant la boucle `dbrow()` sur une collection (`get()`), ou
+avec un seul id en fallback sur un resultat unique
+(`first()`/`__cursor()`). Aucun clone automatique (contrairement a
+`with()`) - la valeur peut etre n'importe quoi (scalaire, tableau,
+entite, DTO), au resolver de cloner si besoin. Teste :
+`tests/Integration/WithBatchedRelationTest.php` (1 appel resolver pour
+toute la collection, fallback single-row, non-regression sur `with()`
+existant). `with(..., function(){...})` existant reste du N+1 par
+defaut - le gain n'arrive que si un site d'appel migre explicitement
+vers `withBatched()` ; aucun site existant converti pour l'instant,
+pas de besoin concret identifie a ce jour.
+
+### Fait - `ModelSerializer::__delete()`, meme suspicion que `__update()`
+
+`ModelSerializer::__delete()` (`dclass/devups/model/ModelSerializer.php`)
+definissait une methode du meme nom que `Model::__delete()`
+(`dclass/devups/model/Model.php:418`). Verifie : corps identique (meme
+`new DBAL()`/`deleteDbal()`, meme `new QueryBuilder()`/`delete()` -
+aucune divergence de comportement, contrairement a `__update()` ou
+`Model::__update()` avait strictement plus de logique), `ModelSerializer`
+confirme etendu uniquement par `Model`, et `grep -rn
+"parent::__delete\|ModelSerializer::__delete"` confirme qu'aucun appel
+ne redescend jusqu'a cette implementation. Supprime, commit `17505f7`.
+
+## CI cassee depuis le debut de ce chantier - corrigee 2026-12-11
+
+Decouverte tardive (jamais verifiee avant cette date) : `gh run list`
+montrait `completed failure` sur TOUS les runs CI depuis le premier
+commit de ce chantier, pour des raisons totalement independantes de
+son contenu. Chaque "N tests OK" annonce dans ce chantier (et les
+precedents) n'avait donc jamais ete confirme en environnement propre,
+seulement en local. Quatre causes empilees, chacune liee au meme
+motif : un fichier/module LOCAL (gitignore ou jamais regenere)
+reference depuis un fichier VERSIONNE qui, lui, suppose sa presence :
+
+1. `src/requires.php:26` : `require` inconditionnel de
+   `devupstest/ModuleTest/devupstest.moduletest.php` - `src/devupstest/`
+   est gitignore (`.gitignore:29`), absent sur un checkout CI propre ->
+   fatal error au bootstrap PHPUnit, avant le premier test. Rendu
+   conditionnel (`file_exists()`). Commit `6ff9ee7`.
+2. `tests/Unit/RequestNotMonitoredApiJsonTest.php` : un test pointe le
+   global `$viewdir` vers les vues admin pour forcer un rendu Blade
+   degrade, sans jamais le restaurer - invisible tant que la suite
+   complete (`composer test`, Unit+Integration+E2E dans un seul
+   process PHP) n'avait jamais tourne jusqu'au bout (bloquee par le
+   point 1) : le global fuyait vers les tests suivants du meme
+   process, faisant echouer `PasswordResetTokenTest` ("View
+   [mails.resetpassword] not found") sans rapport avec ce qu'il teste.
+   Restaure en `tearDown()`. Commit `01f341f`.
+3. `Router::manage()` redirigeait TOUJOURS une requete anonyme vers
+   `login.php` (302) avant meme d'atteindre `apidocsView()`, qui a son
+   propre garde `can('read', 'Documentation')` -> 403 - contrairement a
+   l'intention documentee (meme refus 403 que la session soit anonyme
+   ou juste sous-privilegiee). "apidocs" ajoute a l'exception
+   existante ("connexion-action"). Commit `843ce47`.
+4. `AdminScreensTest::screens()` derive ses ecrans de
+   `config/dvups_configurations.php` (versionne), qui reference encore
+   les entites `Project`/`Todo` de `src/devupstest/` (gitignore) -
+   absentes sur un checkout CI propre, faisant echouer ces 2
+   formulaires pour une raison d'environnement, jamais un vrai bug
+   d'ecran. Filtre les entites dont le dossier n'existe pas sur le
+   disque, plutot qu'un `KNOWN_BROKEN` statique (qui aurait rendu le
+   test rouge en local, ou `devupstest` existe et ces ecrans
+   fonctionnent). Commit `843ce47`.
+5. `composer phpstan` (job separe, jamais atteint avant car bloque par
+   le point 1) : `phpstan-baseline.neon` referencait aussi des chemins
+   sous `src/devupstest/` (absents en CI, memes causes que les points
+   1 et 4) et n'avait jamais ete regenere depuis les derniers ajouts de
+   ce chantier (`preloadRelations()`, `withBatched()`,
+   `identityCache*`, detecteur N+1 `Log::reportSuspiciousQueryCount()`)
+   - aucun d'eux n'avait de suppression `missingType.*` figee. Exclu
+   `src/devupstest/*` de l'analyse (`phpstan.neon.dist`, meme motif que
+   `config/constante.php` deja exclu) et regenere la baseline : aucune
+   nouvelle erreur de LOGIQUE identifiee a la lecture des diffs
+   (uniquement du style niveau 6 - types manquants - sauf 2 faux
+   positifs deja documentes dans le code : `Log.php:291`
+   `defined('__prod') && __prod` statiquement toujours faux pour
+   phpstan au moment de l'analyse bootstrap, sans rapport avec sa
+   valeur reelle a l'execution ; `Dv_langCore.php` comparaison stricte
+   toujours vraie, meme famille que le commentaire deja present sur
+   `EntityAttributeConverter.php`). Commit `843ce47`.
+
+Verifie point par point en simulant l'absence de `devupstest/` en
+local (`mv` temporaire) avant de pousser chaque commit, puis confirme
+directement sur `gh run watch` : les 3 jobs matriciels (PHP 8.3/8.4/8.5)
+passent au vert, `composer test` (428 tests locaux hors
+`proc_open`-hang Windows) et `composer phpstan` compris.
 

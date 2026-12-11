@@ -34,45 +34,91 @@ var dform = {
         model.modalboxcontainer.append(this.geterror(error));
 
     },
+    /**
+     * Point d'entree generique pour une reponse controleur construite via
+     * \Response (voir TODO.md "Response - centralisation des reponses
+     * controleur") : gere success/redirect/reload/detail/error de la
+     * meme facon partout, au lieu que chaque callback (callbackcreate,
+     * callbackupdate, ou un xxxForm.js/xxxCtrl.js de module) reimplemente
+     * sa propre version.
+     *
+     * options:
+     *  - inline (bool)      : en echec, rend response.error dans le
+     *                         formulaire (binderror) plutot qu'en toast -
+     *                         a utiliser quand un formulaire est visible.
+     *  - successMessage     : texte de secours si le controleur n'a pas
+     *                         defini response.detail (voir Response::message()).
+     *  - onSuccess(response): callback additionnel sur succes (ex. mettre
+     *                         a jour une datatable) - jamais appele en echec.
+     */
+    handleResponse: function (response, options) {
+        options = Object.assign({inline: false, successMessage: "", onSuccess: null}, options);
+
+        if (response.success) {
+            if (response.redirect) {
+                window.location.href = response.redirect;
+                return;
+            }
+            if (response.reload) {
+                window.location.reload();
+                return;
+            }
+
+            var successMessage = response.detail || options.successMessage;
+            if (successMessage)
+                model.notify(successMessage, "success");
+
+            if (options.onSuccess)
+                options.onSuccess(response);
+
+            return;
+        }
+
+        if (response.error && options.inline) {
+            dform.binderror(response.error);
+            return;
+        }
+
+        if (response.error) {
+            var keys = Object.keys(response.error);
+            var values = Object.values(response.error);
+            var messages = [];
+            for (var i = 0; i < keys.length; i++)
+                messages.push(keys[i] + " : " + values[i]);
+            model.notify(messages.join(" - "), "danger");
+            return;
+        }
+
+        model.notify(response.detail || "Une erreur est survenue", "danger");
+    },
     callbackcreate: function (response) {
         console.log(response, "create");
 
-        if (response.success) {
-            if (response.redirect)
-                window.location.href = response.redirect;
+        dform.handleResponse(response, {
+            inline: true,
+            successMessage: "Nouvelle ligne ajoutée avec succès!",
+            onSuccess: function (response) {
+                ddatatable.addrow(response.tablerow.row);
+                //$("#dv_pagination").replaceWith(response.tablerow.tablepagination);
 
-            else if (response.reload)
-                window.location.reload();
-
-            model.notify("Nouvelle ligne ajoutée avec succès!", "success");
-            ddatatable.addrow(response.tablerow.row);
-            //$("#dv_pagination").replaceWith(response.tablerow.tablepagination);
-
-            //$("#dv_table").find("tbody").prepend(response.tablerow);
-            model._dismissmodal();
-            return;
-        }
-
-        dform.binderror(response.error);
+                //$("#dv_table").find("tbody").prepend(response.tablerow);
+                model._dismissmodal();
+            },
+        });
     },
     callbackupdate: function (response) {
         console.log(response, "update");
-        if (response.success) {
-            if (response.redirect)
-                window.location.href = response.redirect;
 
-            else if (response.reload)
-                window.location.reload();
-
-            model.notify("Nouvelle ligne mise à jour avec succès!", "success");
-            ddatatable.replacerow(dform.entityid, response.tablerow.row);
-            // ddatatable.addrow(response.tablerow.row);
-            //$("#dv_table").find("#"+entityid).replaceWith(response.tablerow);
-            model._dismissmodal();
-            return;
-        }
-
-        dform.binderror(response.error);
+        dform.handleResponse(response, {
+            inline: true,
+            successMessage: "Nouvelle ligne mise à jour avec succès!",
+            onSuccess: function (response) {
+                ddatatable.replacerow(dform.entityid, response.tablerow.row);
+                // ddatatable.addrow(response.tablerow.row);
+                //$("#dv_table").find("#"+entityid).replaceWith(response.tablerow);
+                model._dismissmodal();
+            },
+        });
     },
     callback: null,
     formdata: null,

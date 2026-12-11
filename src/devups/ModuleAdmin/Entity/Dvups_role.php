@@ -1,47 +1,52 @@
 <?php
 
-/**
- * @Entity @Table(name="dvups_role")
- * */
-class Dvups_role extends Model implements JsonSerializable
+namespace devups\ModuleAdmin\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
+#[ORM\Entity]
+#[ORM\Table(name: "dvups_role")]
+class Dvups_role extends \Model implements \JsonSerializable
 {
 
     static $SELLER = "seller";
 
     /**
-     * @Id @GeneratedValue @Column(type="integer")
      * @var int
-     * */
+     */
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: "integer")]
     protected $id;
     /**
-     * @Column(name="name", type="string" , length=255 )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "name", type: "string", length: 255)]
     protected $name;
     /**
-     * @Column(name="alias", type="string" , length=255 )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "alias", type: "string", length: 255)]
     protected $alias;
     /**
-     * @Column(name="configs", type="json" , nullable=true )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "configs", type: "json", nullable: true)]
     public $configs;
     /**
-     * @Column(name="components", type="text" , nullable=true )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "components", type: "text", nullable: true)]
     public $components;
     /**
-     * @Column(name="modules", type="text" , nullable=true )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "modules", type: "text", nullable: true)]
     public $modules;
     /**
-     * @Column(name="entities", type="text" , nullable=true )
      * @var string
-     * */
+     */
+    #[ORM\Column(name: "entities", type: "text", nullable: true)]
     public $entities;
 
     public function __construct($id = null)
@@ -104,7 +109,7 @@ class Dvups_role extends Model implements JsonSerializable
         $ents = $this->getAttribute('entities');
         $globalconfig = require ROOT.'config/dvups_configurations.php';
 //        dv_dump($globalconfig);
-        $global_navigation = Core::buildOriginCore(function ($core, $type) use ($globalconfig, $comps, $mods, $ents){
+        $global_navigation = \Core::buildOriginCore(function ($core, $type) use ($globalconfig, $comps, $mods, $ents){
             if ($type == 'component'){
                 return in_array($core, $comps);
             }elseif ($type == 'module'){
@@ -201,7 +206,7 @@ class Dvups_role extends Model implements JsonSerializable
 
     private static function buildRights(int $roleId): array
     {
-        $rows = Model::pdo()->prepare(
+        $rows = \Model::pdo()->prepare(
             'SELECT a.entity, a.action FROM dvups_privilege p
              INNER JOIN dvups_action a ON a.id = p.dvups_action_id
              WHERE p.dvups_role_id = :role_id'
@@ -216,3 +221,6 @@ class Dvups_role extends Model implements JsonSerializable
     }
 
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Dvups_role::class, 'Dvups_role');

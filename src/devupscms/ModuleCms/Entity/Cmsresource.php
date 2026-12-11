@@ -1,4 +1,9 @@
 <?php
+
+namespace devupscms\ModuleCms\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
 // user \dclass\devups\model\Model;
 
 /**
@@ -6,23 +11,23 @@
  * vers Dv_image, Cmsresource EST directement un fichier (etend
  * ImageCore, meme modele que Dv_image), associe a un Cmscontent -
  * plus de dependance a ModuleGallery pour les images de contenu CMS.
- *
- * @Entity @Table(name="cmsresource")
- * */
-class Cmsresource extends ImageCore implements JsonSerializable
+ */
+#[ORM\Entity]
+#[ORM\Table(name: "cmsresource")]
+class Cmsresource extends \ImageCore implements \JsonSerializable
 {
 
-    /**
-     * @Id @GeneratedValue @Column(type="integer")
-     * @var int
-     * */
-    protected $id;
+    // NB (v8.0, LOT 1.2) : $id est deja declare par la classe parente
+    // ImageCore (MappedSuperclass) - une redeclaration ici, tolere sous
+    // l'ancien AnnotationDriver, devient un conflit "duplicate column"
+    // sous l'AttributeDriver (Doctrine ORM 3). Aucun changement de schema :
+    // la colonne id reste celle definie par ImageCore.
 
     /**
-     * @ManyToOne(targetEntity="\Cmscontent")
-     * @JoinColumn(onDelete="cascade")
-     * @var \Cmscontent
+     * @var Cmscontent
      */
+    #[ORM\ManyToOne(targetEntity: "\Cmscontent")]
+    #[ORM\JoinColumn(onDelete: "cascade")]
     public $cmscontent;
 
     public function __construct($id = null)
@@ -99,10 +104,13 @@ class Cmsresource extends ImageCore implements JsonSerializable
 
     public function __delete($exec = true)
     {
-        Dfile::deleteFile($this->image, $this->uploaddir);
-        Dfile::deleteFile("150_" . $this->image, $this->uploaddir);
+        \Dfile::deleteFile($this->image, $this->uploaddir);
+        \Dfile::deleteFile("150_" . $this->image, $this->uploaddir);
 
         return parent::__delete($exec);
     }
 
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Cmsresource::class, 'Cmsresource');

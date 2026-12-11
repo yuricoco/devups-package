@@ -1,26 +1,32 @@
 <?php
+
+namespace devupscms\ModuleCms\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
 // user \dclass\devups\model\Model;
 
-/**
- * @Entity @Table(name="cmscontent")
- * */
-class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, DvupsTranslation
+#[ORM\Entity]
+#[ORM\Table(name: "cmscontent")]
+class Cmscontent extends \Model implements \JsonSerializable, \DatatableOverwrite, \DvupsTranslation
 {
 
     /**
-     * @Id @GeneratedValue @Column(type="integer")
      * @var int
-     * */
+     */
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: "integer")]
     protected $id;
     /**
-     * @Column(name="reference", type="string" , length=125 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "reference", type: "string", length: 125, nullable: true)]
     protected $reference;
     /**
-     * @Column(name="slug", type="string" , length=255 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "slug", type: "string", length: 255, nullable: true)]
     protected $slug;
     /**
      **/
@@ -29,20 +35,20 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
 
 
     /**
-     * @Column(name="active", type="integer" )
      * @var text
-     * */
+     */
+    #[ORM\Column(name: "active", type: "integer")]
     protected $active = 0;
     /**
-     * @Column(name="position", type="integer" )
      * @var text
-     * */
+     */
+    #[ORM\Column(name: "position", type: "integer")]
     protected $position = 0;
 
     /**
-     * @ManyToOne(targetEntity="\Tree_item")
-     * @var \Tree_item
+     * @var \devupscms\ModuleTree\Entity\Tree_item
      */
+    #[ORM\ManyToOne(targetEntity: "\Tree_item")]
     public $tree_item;
 
     public $title;
@@ -56,7 +62,7 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
             $this->id = $id;
         }
 
-        $this->tree_item = new Tree_item();
+        $this->tree_item = new \Tree_item();
 
     }
 
@@ -169,7 +175,7 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
     }
 
     /**
-     * @return Tree_item
+     * @return \devupscms\ModuleTree\Entity\Tree_item
      */
     public function getTree_item()
     {
@@ -177,7 +183,7 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
     }
 
     /**
-     * @param Tree_item $tree_item
+     * @param \devupscms\ModuleTree\Entity\Tree_item $tree_item
      */
     public function setTree_item($tree_item)
     {
@@ -233,7 +239,7 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
     }
 
     public static function getActiveCmscontent(){
-        return Cmscontent::where(Tree_item::getbyattribut("this.name", "news"))
+        return Cmscontent::where(\Tree_item::getbyattribut("this.name", "news"))
             ->andwhere("active", 1);
     }
 
@@ -257,3 +263,6 @@ class Cmscontent extends Model implements JsonSerializable, DatatableOverwrite, 
 
     }
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Cmscontent::class, 'Cmscontent');

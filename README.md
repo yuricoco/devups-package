@@ -5,12 +5,14 @@ décrivent les entités), Devups génère entités Doctrine, formulaires, tables
 contrôleurs, et fournit un back-office de suivi prêt à l'emploi (rôles, configuration,
 CMS, arbres, notifications, mails...).
 
-Version actuelle : **7.1.0** - voir [`CHANGELOG.md`](CHANGELOG.md) pour le détail
-de chaque version (une seule migration à jouer depuis la 7.0, `php devups migrate`).
+Version actuelle : **8.0.1** - voir [`CHANGELOG.md`](CHANGELOG.md) pour le détail
+de chaque version et [`UPGRADE-8.0.md`](UPGRADE-8.0.md) pour le guide de
+migration complet (ruptures lot par lot, avant/apres/comment migrer) depuis
+la 7.1.
 
 ## Prérequis
 
-- PHP 8.2 ou plus (extensions `pdo_mysql`, `mbstring`, `xml`, `gd`, `zip`, `curl`, `intl`)
+- PHP 8.3 ou plus (extensions `pdo_mysql`, `mbstring`, `xml`, `gd`, `zip`, `curl`, `intl`)
 - MySQL / MariaDB
 - Composer
 
@@ -38,6 +40,85 @@ directement depuis ce dépôt (sans publication), utiliser un repository local :
 ```bash
 composer create-project --repository '{"type":"path","url":"/chemin/vers/ce/depot"}' spacekola/devups:dev-master mon-projet
 ```
+
+### PHP système trop ancien, sans Docker : binaire PHP autonome
+
+Si le PHP du système est < 8.3 (ex. XAMPP figé en 8.2) et que Docker n'est
+pas une option sur ce poste, un simple binaire PHP ≥ 8.3 suffit - aucune
+installation système, aucun droit admin :
+
+1. Télécharger le **zip** (jamais les sources `.tar.gz`/`php-src`) depuis
+   https://windows.php.net/download/ - section de la version voulue, ligne
+   "Non Thread Safe x64", bouton "Zip" (ex. `php-8.4.28-nts-Win32-vs17-x64.zip`).
+2. Dézipper n'importe où hors du dépôt (ex. `C:\outils\php84\`).
+3. Copier `php.ini-development` en `php.ini`, puis décommenter
+   `extension_dir = "ext"` et `extension=` pour `mbstring`, `pdo_mysql`,
+   `gd`, `zip`, `intl`, `curl`, `openssl`, `fileinfo` (mêmes extensions
+   que la CI, `.github/workflows/tests.yml`).
+4. Utiliser ce binaire explicitement pour composer et `devups`, sans
+   toucher au PHP système :
+
+   ```bash
+   C:\outils\php84\php.exe C:\ProgramData\ComposerSetup\bin\composer.phar install
+   C:\outils\php84\php.exe devups install
+   C:\outils\php84\php.exe devups serve
+   ```
+
+Un `composer install`/`create-project` lancé sous ce vrai PHP ≥ 8.3
+résout le blocage classique (`vendor/bin/doctrine` ne parse pas sous un
+PHP trop ancien) en resolvant des versions de dépendances (ex.
+`symfony/console`) compatibles - contrairement à un `vendor/` déjà
+installé sous un PHP trop ancien via `--ignore-platform-req`, qui reste
+cassé tant qu'il n'est pas reconstruit. Vérifié de bout en bout (schéma
++ admin) sur PHP 8.4.28 - voir TODO.md.
+
+### Installation avec Docker (optionnel)
+
+PHP ≥ 8.3 est requis (voir "Prérequis" ci-dessus). Si le PHP du système ne
+convient pas (version trop ancienne, ou simplement pour ne pas polluer le
+poste), `Dockerfile` + `docker-compose.yml` fournissent une alternative
+**isolée** - jamais une obligation, les deux installations (PHP natif,
+binaire autonome ou Docker) restent possibles indépendamment, à chacun de
+choisir.
+
+```bash
+cp config/constante.example.php config/constante.php
+cp .env.example .env
+
+docker compose up -d --build        # construit l'image PHP + démarre MySQL
+docker compose exec app composer install
+
+docker compose exec app php devups install      # base, schéma, compte admin (dv_admin / admin)
+```
+
+Pour servir l'application, le port doit être exposé sur toutes les
+interfaces à l'intérieur du conteneur (`php devups serve` lie `127.0.0.1`,
+injoignable depuis l'hôte via le port mappé) :
+
+```bash
+docker compose exec app php -S 0.0.0.0:3031 -t .
+# -> http://127.0.0.1:3031/  et  /admin/   (cote hote)
+```
+
+Les tests et phpstan tournent pareil, dans le conteneur :
+
+```bash
+docker compose exec app composer test
+docker compose exec app composer phpstan
+```
+
+Détails utiles :
+
+- `vendor/` est un volume Docker nommé, distinct du dossier `vendor/` de
+  l'hôte : le `composer install` du conteneur ne touche jamais un vendor
+  déjà installé localement avec une autre version de PHP.
+- La version de PHP de l'image est paramétrable (`PHP_VERSION` dans `.env`,
+  défaut `8.3`), alignée sur la matrice CI (`.github/workflows/tests.yml`,
+  `8.3`/`8.4`/`8.5`).
+- `db` (MySQL 8.0, comme en CI) persiste dans le volume nommé `db-data` ;
+  `docker compose down -v` repart d'une base vide.
+- `DB_HOST` est forcé à `db` pour le service `app` (le reste de `.env` -
+  nom de base, identifiants - est repris tel quel).
 
 ## Premier module
 
@@ -126,8 +207,8 @@ une base dont le nom ne contient pas `test` ou `phpunit`. Pour surcharger les ac
 (utilisateur, mot de passe), définir les variables d'environnement `DB_USER`,
 `DB_PASSWORD`... ou copier `phpunit.xml.dist` en `phpunit.xml` (non versionné).
 
-CI : `.github/workflows/tests.yml` exécute `composer test` sur PHP 8.2,
-8.3 et 8.4 avec un service MySQL, à chaque push/pull request.
+CI : `.github/workflows/tests.yml` exécute `composer test` sur PHP 8.3,
+8.4 et 8.5 avec un service MySQL, à chaque push/pull request.
 
 La suite e2e ouvre chaque écran liste et chaque formulaire du back-office pour
 toutes les entités déclarées : les écrans connus comme cassés sont listés dans
@@ -349,7 +430,7 @@ base courante, et les enregistre (nom, lot, date) dans la table
 php devups migrate              # joue les migrations en attente
 php devups migrate --dry-run    # affiche le SQL sans l'executer
 php devups migrate --step       # un lot distinct par migration (au lieu d'un seul lot pour tout le batch)
-php devups migrate --force      # saute la confirmation d'une migration destructive
+php devups migrate --force      # affiche l'apercu (comme --dry-run) PUIS joue la migration, en une seule commande
 php devups migrate:status       # liste les migrations jouees et en attente
 ```
 
@@ -358,6 +439,64 @@ Une migration contenant `DROP`, `TRUNCATE` ou `DELETE` est marquée
 à l'invite, ou relancer avec `--force`) avant d'être jouée. En
 production (`APP_PROD=true`), seul `--force` passe - jamais la
 confirmation interactive.
+
+`--force` enchaîne automatiquement l'aperçu et l'exécution réelle (évite
+le double appel manuel `migrate --dry-run` puis `migrate` quand on veut
+aller vite) ; l'étape par étape reste possible en appelant `--dry-run`
+seul d'abord.
+
+### Aller encore plus vite : `schema:update --force`
+
+Enchaîne en une seule commande tout le flux "modifier l'entité -> écrire
+la migration -> la jouer" :
+
+```
+php devups schema:update --force
+```
+
+1. Récupère le diff Doctrine (équivalent de `schema:update --dump-sql`).
+2. S'il n'y a rien à faire, l'affiche et s'arrête (`Rien a faire, le
+   schema est deja aligne avec les entites.`).
+3. Sinon, écrit ce diff dans un **vrai** fichier daté de
+   `database/migration/` (`AAAA_MM_JJ_HHMMSS_auto_schema_update.sql`) -
+   il reste sur disque, relisable après coup comme n'importe quelle
+   migration.
+4. Joue ce fichier immédiatement via le même mécanisme que
+   `migrate --force` (aperçu, tracking dans `dvups_migration`,
+   idempotence).
+
+**Compromis assumé** : aucune relecture humaine du SQL avant exécution -
+pas de pause pour ajuster une reprise de données ou l'ordre des `DROP`
+entre tables liées par clé étrangère. Pour un changement qui en a
+besoin, repasser par le flux manuel (`--dump-sql` -> fichier -> relecture
+-> `migrate`/`migrate --force`) plutôt que `schema:update --force`.
+Remplace l'ancien `schema:update --force` (qui exécutait le SQL
+directement, sans fichier ni tracking - debt documentée dans `TODO.md`,
+"D8" : pouvait répondre "succès" sans réellement appliquer un
+renommage d'index Doctrine).
+
+### Appliquer une migration en production
+
+Le principe ne change pas : même commande qu'en local, exécutée avec les
+variables d'environnement de production. Dans l'ordre :
+
+1. Déployer le code (le nouveau fichier de `database/migration/` compris)
+   sur le serveur de production - `migrate` ne joue que ce qui est
+   présent sur le disque, donc le fichier doit déjà y être avant l'étape
+   suivante.
+2. Se connecter au serveur (SSH) avec l'environnement de production actif
+   (`APP_PROD=true`, `.env`/`config/constante.php` pointant la base de
+   production).
+3. `php devups migrate --dry-run` pour relire l'aperçu sur les
+   **vraies** données de production avant d'exécuter quoi que ce soit
+   (recommandé même si l'étape a déjà été relue en local - le contenu
+   réel de la base de prod peut différer).
+4. `php devups migrate --force` (ou `migrate` tout court si la migration
+   n'est pas destructive) pour l'exécuter. En production, la
+   confirmation interactive `oui` n'est jamais acceptée : une migration
+   destructive sans `--force` est automatiquement refusée
+   (`refused_destructive`), jamais jouée à l'aveugle.
+5. `php devups migrate:status` pour confirmer qu'elle est bien enregistrée.
 
 Format des fichiers : SQL brut (comme avant), ou PHP si plus pratique -
 le fichier doit `return` un objet avec une méthode `up(PDO $pdo)` :
@@ -383,6 +522,40 @@ Logique dans `dclass/devups/Migration/MigrationRunner.php` (testée dans
 `tests/Integration/MigrationRunnerTest.php` : ordre, idempotence,
 dry-run, refus d'une migration destructive, `--force`, `--step`,
 migration PHP, `migrate:status`, marquage de base de départ).
+
+### Comparer deux versions (`bench` / `bench:compare`)
+
+Mesure le temps de réponse d'un jeu de routes sur un serveur **déjà
+lancé** (`php devups serve`, ou n'importe quelle instance réelle) et
+dépose un instantané daté/versionné dans `benchmarks/<version>.json` :
+
+```
+php devups bench                              # version = dernier tag git, routes par defaut (admin/login.php)
+php devups bench v8.0.0                       # force explicitement le nom de version
+php devups bench --routes=admin/login.php,web/index.php --n=50
+php devups bench --base-url=http://127.0.0.1:8080 v8.0.0-local
+```
+
+Puis, une fois deux instantanés écrits (par exemple avant/après une
+release) :
+
+```
+php devups bench:compare v7.1.0 v8.0.0
+```
+
+affiche, route par route, la médiane avant/après et le delta (ms et %).
+`bench:compare` accepte aussi un chemin de fichier direct (utile hors de
+`benchmarks/`, ex. deux instantanés produits par des checkouts
+différents).
+
+Mesure uniquement le temps de réponse HTTP (médiane sur `--n` requêtes,
+une requête de chauffe écartée) - pas de comparaison automatique de
+fonctionnalités ou de concepts, qui reste qualitative et a sa place dans
+`CHANGELOG.md`. `benchmarks/*.json` est versionné : un instantané par
+release donne un historique comparable dans le temps, pas seulement
+d'une version à la suivante.
+
+Logique dans `dclass/devups/Bench/BenchRunner.php`.
 
 ## Documentation
 

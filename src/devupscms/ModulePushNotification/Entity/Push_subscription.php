@@ -1,13 +1,16 @@
 <?php
+
+namespace devupscms\ModulePushNotification\Entity;
+
 // user \dclass\devups\model\Model;
 use Minishlink\WebPush\SubscriptionInterface;
 use Minishlink\WebPush\WebPush;
 use Google\Auth\Credentials\ServiceAccountCredentials;
 
-/**
- * @Entity @Table(name="push_subscription")
- * */
-class Push_subscription extends Model implements JsonSerializable, SubscriptionInterface
+use Doctrine\ORM\Mapping as ORM;
+#[ORM\Entity]
+#[ORM\Table(name: "push_subscription")]
+class Push_subscription extends \Model implements \JsonSerializable, SubscriptionInterface
 
 {
 
@@ -21,48 +24,50 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
     public static $webPushClient = null;
 
     /**
-     * @Id @GeneratedValue @Column(type="integer")
      * @var int
-     * */
+     */
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: "integer")]
     protected $id;
     /**
-     * @Column(name="subscription_type", type="string" , length=25 )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "subscription_type", type: "string", length: 25)]
     protected $subscription_type;
     /**
-     * @Column(name="user_id", type="integer"  )
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "user_id", type: "integer")]
     protected $user_id;
     /**
-     * @Column(name="status", type="integer" , options={"default": "1"} )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "status", type: "integer", options: ["default" => "1"])]
     protected $status;
     /**
      * ETAPE M.3 : endpoint du service de push du navigateur
      * (PushSubscription.endpoint cote client) - indispensable pour un
      * VRAI envoi Web Push, manquait jusqu'ici (getEndpoint() existait
      * deja mais lisait une propriete jamais declaree).
-     * @Column(name="endpoint", type="text", nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "endpoint", type: "text", nullable: true)]
     protected $endpoint;
     /**
-     * @Column(name="public_key",  type="text" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "public_key", type: "text", nullable: true)]
     protected $public_key;
     /**
-     * @Column(name="auth_token", type="text" , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "auth_token", type: "text", nullable: true)]
     protected $auth_token;
     /**
-     * @Column(name="content_type", type="string" , length=25 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "content_type", type: "string", length: 25, nullable: true)]
     protected $content_type;
 
 
@@ -187,7 +192,7 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, "https://exp.host/--/api/v2/push/send");
-        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_HTTPHEADER, [
             "Accept: application/json",
             "Accept-encoding: gzip, deflate",
@@ -215,7 +220,7 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
                 return false;
             }
         }
-        catch (Exception $exception) {
+        catch (\Exception $exception) {
             \Log::error($exception);
             return false;
         }
@@ -279,7 +284,7 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
-        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POST, true);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $data_string);
@@ -305,7 +310,7 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
                 return false;
             }
         }
-        catch (Exception $exception) {
+        catch (\Exception $exception) {
             \Log::error($exception);
             return false;
         }
@@ -337,3 +342,6 @@ class Push_subscription extends Model implements JsonSerializable, SubscriptionI
     }
 
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Push_subscription::class, 'Push_subscription');

@@ -12,20 +12,33 @@
     ],
     "minimum-stability": "stable",
     "require": {
-        "php": ">=8.2",
-        "doctrine/orm": "^2.1.3",
-        "doctrine/cache": "1.11.3",
-        "philo/laravel-blade": "3.*",
+        "php": ">=8.3",
+        "doctrine/orm": "^3.7",
+        "doctrine/collections": "^2.2",
+        "doctrine/instantiator": "2.0.0",
         "ifsnop/mysqldump-php": "^2.9",
-        "phpmailer/phpmailer": "^6.6",
+        "phpmailer/phpmailer": "^7.0",
         "mpdf/mpdf": "^8.0",
         "guzzlehttp/guzzle": "^7.5",
-        "maslosoft/addendum": "*",
         "firebase/php-jwt": "^6.9",
         "barcode-bakery/barcode-1d": "^7.0",
+        "barcode-bakery/barcode-common": "^7.0,<8.0",
         "zircote/swagger-php": "^4.11",
         "google/apiclient": "^2.18",
-        "minishlink/web-push": "^10.0"
+        "minishlink/web-push": "^10.0",
+        "symfony/cache": "^7.4",
+        "symfony/console": "^7.4",
+        "symfony/string": "^7.2,<8.0",
+        "symfony/clock": "^7.0,<8.0",
+        "symfony/translation": "^7.0,<8.0",
+        "symfony/yaml": "^7.0,<8.0",
+        "illuminate/view": "^11.0",
+        "illuminate/events": "^11.0",
+        "psr/container": "^2.0",
+        "psr/log": "^3.0",
+        "psr/http-message": "^2.0",
+        "psr/http-server-handler": "^1.0",
+        "psr/http-server-middleware": "^1.0"
     },
     "autoload": {
         "classmap": [
@@ -37,9 +50,10 @@
         }
     },
     "require-dev": {
-        "symfony/var-dumper": "^5.4",
-        "phpunit/phpunit": "^10.5",
-        "phpstan/phpstan": "^1.10"
+        "symfony/var-dumper": "^7.4",
+        "symfony/var-exporter": "^7.4",
+        "phpunit/phpunit": "^11.5",
+        "phpstan/phpstan": "^2.3"
     },
     "config": {
         "process-timeout": 600,
@@ -48,8 +62,7 @@
         },
         "audit": {
             "ignore": {
-                "PKSA-y2cr-5h3j-g3ys": "CVE-2025-45769 (firebase/php-jwt) disputee par les mainteneurs (cle releve de l'appli, pas de la lib) - maj a ^7.0 impossible, google/apiclient->google/auth exige ^6.0. Auth.php fixe HS512 explicitement. Voir TODO.md ETAPE B.5.",
-                "PKSA-h74q-2n9z-j6wq": "CVE-2021-43808 (illuminate/view, Blade @parent XSS) - aucune vue du depot n'utilise @parent. Maj impossible : philo/laravel-blade (abandonne) epingle illuminate/view a ~5. Voir TODO.md ETAPE B.5."
+                "PKSA-y2cr-5h3j-g3ys": "CVE-2025-45769 (firebase/php-jwt) disputee par les mainteneurs (cle releve de l'appli, pas de la lib) - maj a ^7.0 impossible, google/apiclient->google/auth exige ^6.0. Auth.php fixe HS512 explicitement. Voir TODO.md ETAPE B.5."
             }
         }
     },

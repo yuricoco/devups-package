@@ -93,7 +93,7 @@ class FrontController extends Controller
 
         if (isset($_FILES[$classname . "_form"])) {
             foreach ($_FILES[$classname . "_form"]['name'] as $key_form => $value_form) {
-                self::addEventListenerAfterCreate(get_class($this->entity), 'upload' . ucfirst($key_form));
+                self::addEventListenerAfterCreate(\Model::shortClassName($this->entity), 'upload' . ucfirst($key_form));
             }
         }
 
@@ -113,7 +113,8 @@ class FrontController extends Controller
         }
 
         if (Request::get("tablemodel")) {
-            $table = $classname . "Table";
+            // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+            $table = \EntityNaming::tableFor($classname);
             return [
                 'success' => true,
                 $classname => $entity,
@@ -315,7 +316,8 @@ class FrontController extends Controller
         }
 
         if (Request::get("tablemodel")) {
-            $table = $classname . "Table";
+            // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+            $table = \EntityNaming::tableFor($classname);
             return [
                 'success' => true,
                 $classname => $entity,
@@ -494,7 +496,8 @@ class FrontController extends Controller
             ->orwhere("this.name", $classname)->firstOrNull();
 
         $ctrl = ucfirst($entity->name) . "FrontController";*/
-        $ctrl = ucfirst($classname) . "FrontController";
+        // ETAPE 5.2 (v8.0) - LOT 9 : resolution namespace-aware, voir TODO.md.
+        $ctrl = \EntityNaming::controllerFor($classname, true);
 
         if (!class_exists($ctrl))
             return ['success' => false, 'detail' => "the class $ctrl doesn't exist "];

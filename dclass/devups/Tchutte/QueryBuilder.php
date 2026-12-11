@@ -260,6 +260,33 @@ class QueryBuilder extends \DBAL
         $this->_with[$entity] = $columns;
         return $this;
     }
+
+    /**
+     * ETAPE 8.12 (v8.1) : with() a callback (ex. with($entity, function($qb)
+     * {...})) reste volontairement par ligne (DBAL::dbrow()) - le callback
+     * decide lui-meme quoi executer, impossible a batcher sans changer son
+     * contrat. withBatched() est l'API opt-in a cote, sans rupture : $resolver
+     * recoit en UN appel le tableau des ids distincts "<entity>_id" de TOUTE
+     * la collection (convention identique a with()) et doit renvoyer une map
+     * id => valeur. DBAL::preloadRelations() l'appelle une fois avant la
+     * boucle dbrow() quand get()/__findAll() est utilise ; sur un seul resultat
+     * (__findOneRow()/__cursor()), $resolver est simplement appele avec un
+     * tableau a un seul id - comportement correct dans les deux cas, le gain
+     * de batching n'existe que sur une collection. Aucun clone automatique
+     * (contrairement a with() qui clone toujours une entite Model) : la
+     * valeur peut etre n'importe quoi (scalaire, tableau, entite, DTO), au
+     * resolver de cloner lui-meme si la valeur ne doit pas etre partagee
+     * entre plusieurs lignes qui referencent le meme id.
+     *
+     * @param $entity
+     * @param callable $resolver fn(array $ids): array [id => valeur]
+     * @return $this
+     */
+    public function withBatched($entity, callable $resolver)
+    {
+        $this->_withBatched[$entity] = $resolver;
+        return $this;
+    }
     /**
      * @param $entity
      * @param $columns Array
@@ -427,7 +454,14 @@ class QueryBuilder extends \DBAL
             if (self::$debug)
                 dv_dump($this->set($arrayvalues, $seton, $case)->sequensization()->getSqlQuery());
 
-            return $this->set($arrayvalues, $seton, $case)->sequensization()->exec();
+            $result = $this->set($arrayvalues, $seton, $case)->sequensization()->exec();
+            // ETAPE 8.7 (v8.1) : invalide le cache d'identite (belongto())
+            // pour cet objet - voir DBAL::invalidateIdentityCache(). Ne
+            // couvre que ce chemin mono-ligne (Model::__update($arrayvalues)
+            // via whereId($this->entityIdentifier())), pas une mise a jour
+            // en masse sur un WHERE arbitraire.
+            self::invalidateIdentityCache($this->object);
+            return $result;
         }
         if (self::$debug)
             return $this->sequensization()->getSqlQuery();
@@ -442,7 +476,7 @@ class QueryBuilder extends \DBAL
 
         // update a column on multiple rows
         if (is_object($arrayvalues)) {
-            $class = strtolower(get_class($arrayvalues));
+            $class = strtolower(Model::shortClassName($arrayvalues));
             $this->parameters[$class . "_id"] = $arrayvalues->getId();
             $this->_set .= " " . $this->table . "." . $class . "_id = :" . $class . "_id";
             if ($this->instanceid)
@@ -503,7 +537,14 @@ class QueryBuilder extends \DBAL
                             $this->updateLangValue($keyvalue, $parameterQuery, $this->object->dvid_lang);
                     } else {
                         // dv_dump($this->object->dvtranslated_columns, $arrayvalues);
+                        // ETAPE 8.1 : meme repli que DBAL::updateDbal() (voir
+                        // son commentaire detaille) - resolveTranslatedValue()
+                        // remplace l'acces "nu" $objarray[$key][$iso], qui
+                        // ecrivait silencieusement NULL pour une langue non
+                        // fournie par l'appelant au lieu du repli ETAPE F.2.
                         $langs = Dvups_lang::allrows();
+                        $defaultLang = Dvups_lang::defaultLang();
+                        $defaultIso = $defaultLang ? $defaultLang->getIso_code() : null;
 
                         foreach ($langs as $lang) {
                             $parameterQuery = [];
@@ -513,7 +554,7 @@ class QueryBuilder extends \DBAL
                                 if (!isset($objarray[$key]))
                                     continue;
                                 $parameterQuery[] = ' `' . $key . '`= :' . $key;
-                                $keyvalue[$key] = $objarray[$key][$lang->getIso_code()];
+                                $keyvalue[$key] = self::resolveTranslatedValue($objarray[$key], $lang->getIso_code(), $defaultIso);
 
                                 unset($arrayvalues[$key]);
                             }
@@ -543,8 +584,8 @@ class QueryBuilder extends \DBAL
                         //$this->parameters[$attrib] = ;
                         $arrayset[] = $dot . implode('.`', $keymap) . "` = (" . $value->getSqlQuery()['query'] . ")";
                     } else {
-                        $this->parameters[strtolower(get_class($value)) . "_id"] = $value->getId();
-                        $arrayset[] = strtolower(get_class($value)) . "_id = :" . strtolower(get_class($value)) . "_id";
+                        $this->parameters[strtolower(Model::shortClassName($value)) . "_id"] = $value->getId();
+                        $arrayset[] = strtolower(Model::shortClassName($value)) . "_id = :" . strtolower(Model::shortClassName($value)) . "_id";
                     }
                 } else {
                     $this->parameters[$attrib] = $value;
@@ -706,7 +747,7 @@ class QueryBuilder extends \DBAL
     {
         //" left join `".strtolower(get_class($entity)).
 
-        $this->query .= " ON `" . $this->join . "`.id = `" . strtolower(get_class($entity)) . "`." . $this->join . "_id";
+        $this->query .= " ON `" . $this->join . "`.id = `" . strtolower(Model::shortClassName($entity)) . "`." . $this->join . "_id";
 
         return $this;
     }
@@ -732,6 +773,17 @@ class QueryBuilder extends \DBAL
 
     /**
      * document https://sql.sh/fonctions/date_format
+     *
+     * ETAPE 8.1 : parametree - $value etait interpole directement dans le
+     * SQL (sans guillemets pour whereDay/whereMonth/whereYear, entre
+     * guillemets simples SANS echappement pour whereDate/whereHour) alors
+     * que where()/whereIn()/whereLike()/between() avaient deja ete repris
+     * dans la meme campagne de durcissement (ETAPE B/C, v7.1) - oubliees a
+     * l'epoque. Injection SQL immediate pour tout appelant passant une
+     * valeur venue d'une requete HTTP (filtre de date dans un datatable).
+     * $column reste interpole : ce n'est jamais une valeur mais un NOM DE
+     * COLONNE (identifiant SQL), fourni par l'appelant (code).
+     *
      * @param $column
      * @param $value
      * @param $link
@@ -739,36 +791,42 @@ class QueryBuilder extends \DBAL
      */
     public function whereDay($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%d') = " . $value;
+        $attrib = $this->nextInParam('day');
+        $this->_where .= " $link DATE_FORMAT($column, '%d') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereMonth($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%m') = " . $value;
+        $attrib = $this->nextInParam('month');
+        $this->_where .= " $link DATE_FORMAT($column, '%m') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereYear($column, $value, $link = 'AND')
     {
-        $this->_where .= " $link DATE_FORMAT($column, '%Y') = " . $value;
+        $attrib = $this->nextInParam('year');
+        $this->_where .= " $link DATE_FORMAT($column, '%Y') = :$attrib";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereDate($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%Y-%m-%d') = '$value' ";
+        $attrib = $this->nextInParam('date');
+        $this->_where .= " $link DATE_FORMAT($column, '%Y-%m-%d') = :$attrib ";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
     public function whereHour($column, $value, $link = 'AND')
     {
-
-        $this->_where .= " $link DATE_FORMAT($column, '%H') = '$value'  ";
+        $attrib = $this->nextInParam('hour');
+        $this->_where .= " $link DATE_FORMAT($column, '%H') = :$attrib  ";
         //        $this->_where .= " $link DATE_FORMAT($column, '%H:%i:%s') = '$value'  ";
+        $this->parameters[$attrib] = $value;
         return $this;
     }
 
@@ -851,8 +909,7 @@ class QueryBuilder extends \DBAL
         }
 
         if (is_object($column)) {
-            $colmnlinkname = explode("\\", get_class($column));
-            $colmnlinkname = $colmnlinkname[count($colmnlinkname) - 1];
+            $colmnlinkname = Model::shortClassName($column);
             $attrib = strtolower($colmnlinkname) . '_id';
             if ($this->defaultjoinsetted) {
                 $this->_where .= " " . $link . " " . strtolower($colmnlinkname) . '.id';
@@ -939,16 +996,20 @@ class QueryBuilder extends \DBAL
                         $this->parameters[$attrib] = $value;
                     }
                 } elseif (strtolower($operator) == "like") {
-                    // CORRECTIF : c'etait $operator (litteralement
-                    // la chaine "like"/"LIKE"...) qui etait interpole ici,
-                    // jamais $value - `where('x','LIKE','foo')` produisait
-                    // `LIKE '%LIKE%'`. Interpolation SQL directe, sans
-                    // parametre lie : AUCUN appelant de ce depot n'atteint
-                    // cette branche avec une valeur venue d'une requete HTTP
-                    // (verifie par recherche exhaustive, voir le rapport),
-                    // mais corrige quand meme - une chaine utilisateur ici
-                    // serait une injection.
-                    $this->_where .= " LIKE '%" . $value . "%' ";
+                    // CORRECTIF (historique) : c'etait $operator
+                    // (litteralement la chaine "like"/"LIKE"...) qui etait
+                    // interpole ici, jamais $value - `where('x','LIKE','foo')`
+                    // produisait `LIKE '%LIKE%'`.
+                    // ETAPE 8.1 : $value reste parametree desormais (comme
+                    // whereLike()) au lieu d'etre interpolee entre
+                    // guillemets simples sans echappement - cette branche
+                    // n'etait atteinte par aucun appelant du depot avec une
+                    // valeur HTTP au moment du precedent correctif, mais
+                    // "aucun appelant aujourd'hui" n'est pas une garantie
+                    // structurelle contre un futur appelant.
+                    $attrib = $this->nextLikeParam($attrib);
+                    $this->_where .= " LIKE :$attrib ";
+                    $this->parameters[$attrib] = '%' . $value . '%';
                 } else {
                     $this->_where .= " = :" . $attrib;
                     $this->parameters[$attrib] = $operator;
@@ -1430,8 +1491,6 @@ class QueryBuilder extends \DBAL
 
     public function first($id_lang = null, $nullable = false)
     {
-
-        $this->limit_iteration = true;
 
         if ($id_lang)
             $this->setLang($id_lang);
@@ -2012,18 +2071,6 @@ class QueryBuilder extends \DBAL
 
         return $this->__findOneRow($this->query, $this->parameters);
     }
-
-    /*public function getRows($callbackexport = null)
-    {
-        $this->initSelect();
-        $this->query .= $this->_join;
-        $this->sequensization();
-
-        if (self::$debug)
-            return $this->getSqlQuery();
-
-        return $this->__findAllRow($this->query, $this->parameters, $callbackexport);
-    }*/
 
     public function getInstance($column = "*", $nullable = false)
     {

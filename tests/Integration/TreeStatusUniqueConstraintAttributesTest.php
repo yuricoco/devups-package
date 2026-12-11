@@ -5,17 +5,20 @@ namespace Devups\Tests\Integration;
 use Devups\Tests\Support\DatabaseTestCase;
 
 /**
- * ETAPE A.5 (v7.1) : complement de TreeStatusUniqueConstraintsMigrationTest
- * (qui prouve le comportement de la MIGRATION sur une base dediee, avant
- * application). Ici, sur la base de test PRINCIPALE - dont le schema est
- * reconstruit a chaque run directement depuis les annotations
- * (tests/bootstrap.php : SchemaTool::createSchema()) - on verifie que les
- * `@UniqueConstraint` portees par Tree/Tree_item/Status (meme nom d'index
- * que la migration) sont bien efficaces, et qu'un schema:update derive
- * des memes annotations ne rapporte plus aucune difference (la consigne
- * "schema:update --dump-sql vide ensuite").
+ * ETAPE A.5 (v7.1), renomme ETAPE 1.2 (v8.0) : complement de
+ * TreeStatusUniqueConstraintsMigrationTest (qui prouve le comportement de
+ * la MIGRATION sur une base dediee, avant application). Ici, sur la base
+ * de test PRINCIPALE - dont le schema est reconstruit a chaque run
+ * directement depuis les attributs Doctrine (tests/bootstrap.php :
+ * SchemaTool::createSchema(), AttributeDriver depuis la v8.0 - annotations
+ * docblock avant) - on verifie que les `#[ORM\UniqueConstraint]` portees
+ * par Tree/Tree_item/Status (meme nom d'index que la migration) sont bien
+ * efficaces, et qu'un schema:update derive des memes attributs ne rapporte
+ * plus aucune difference (la consigne "schema:update --dump-sql vide
+ * ensuite", v8.0 ETAPE 1.2 : garde-fou "aucun changement de schema attendu"
+ * apres la conversion annotations -> attributs).
  */
-final class TreeStatusUniqueConstraintAnnotationsTest extends DatabaseTestCase
+final class TreeStatusUniqueConstraintAttributesTest extends DatabaseTestCase
 {
     public function testDuplicateTreeNameIsRejectedByTheDatabase(): void
     {
@@ -67,6 +70,6 @@ final class TreeStatusUniqueConstraintAnnotationsTest extends DatabaseTestCase
         $tool = new \Doctrine\ORM\Tools\SchemaTool($em);
         $sql = $tool->getUpdateSchemaSql($em->getMetadataFactory()->getAllMetadata(), false);
 
-        $this->assertSame([], $sql, "schema:update --dump-sql doit etre vide (annotations <-> base) :\n" . implode("\n", $sql));
+        $this->assertSame([], $sql, "schema:update --dump-sql doit etre vide (attributs <-> base) :\n" . implode("\n", $sql));
     }
 }

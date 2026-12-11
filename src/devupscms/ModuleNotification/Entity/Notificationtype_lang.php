@@ -1,23 +1,31 @@
 <?php
+
+namespace devupscms\ModuleNotification\Entity;
+
+use Doctrine\ORM\Mapping as ORM;
+
 // user \dclass\devups\model\Model;
 
-/**
- * @Entity @Table(name="notificationtype_lang")
- * */
-class Notificationtype_lang extends Dv_langCore
+#[ORM\Entity]
+#[ORM\Table(name: "notificationtype_lang")]
+class Notificationtype_lang extends \Dv_langCore
 {
 
     /**
-     * @Id @ManyToOne(targetEntity="\Notificationtype")
-     * @JoinColumn(onDelete="cascade")
      * @var \Notificationtype
      */
+    #[ORM\Id]
+    #[ORM\ManyToOne(targetEntity: "\Notificationtype")]
+    #[ORM\JoinColumn(onDelete: "cascade")]
     public $notificationtype;
     /**
-     * @Column(name="content", type="string" , length=255 )
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "content", type: "string", length: 255)]
     protected $content;
 
 
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Notificationtype_lang::class, 'Notificationtype_lang');

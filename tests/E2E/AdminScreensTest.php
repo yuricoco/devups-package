@@ -46,6 +46,14 @@ final class AdminScreensTest extends HttpTestCase
         foreach ($config as $key => $entity) {
             if (strpos($key, '\\') !== false || !is_array($entity) || empty($entity['component']))
                 continue;
+            // ETAPE 8.13 (v8.1) : config/dvups_configurations.php est
+            // versionne mais reference aussi des entites de src/devupstest/
+            // (module de scaffolding pour les tests du generateur), lui
+            // gitignore - absent sur un checkout CI propre. Sans ce filtre,
+            // ces ecrans echouaient en CI pour une raison d'environnement,
+            // jamais un vrai bug d'ecran.
+            if (!empty($entity['path']) && !is_dir(__DIR__ . '/../../src/' . $entity['path']))
+                continue;
             $slug = str_replace('_', '-', strtolower($entity['name']));
             $base = $entity['component'] . '/' . $entity['module'] . '/' . $slug;
             $screens[$base . '/list'] = [$base . '/list', 'admin/' . $base . '/list', 'html'];

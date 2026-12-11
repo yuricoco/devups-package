@@ -171,10 +171,48 @@ class Lazyloading implements \JsonSerializable
         return $attr;
     }
 
+    /** @var array<string, array<string,true>> classe => noms de propriete autorises, voir allowedColumns() */
+    private static $allowedColumnsCache = [];
+
+    /**
+     * ETAPE 8.1 : liste blanche des noms de colonne qu'un filtre de
+     * datatable (cle GET "colonne:operateur", ex. "label:in=...") peut
+     * cibler sur l'ENTITE DE BASE - avant ce correctif, le nom de colonne
+     * (jamais la valeur) partait tel quel comme IDENTIFIANT SQL (entre
+     * backticks, voir QueryBuilder::where()) sans aucune verification
+     * contre les colonnes reelles de l'entite ; contrairement a une
+     * valeur, un identifiant ne peut pas etre lie en parametre PDO, donc
+     * seule une liste blanche ferme ce trou. Construite par reflexion sur
+     * les proprietes PHP de l'entite plutot que via les metadonnees
+     * Doctrine (DBAL::$em n'est en pratique jamais initialise a
+     * l'execution - Tchutte reste le seul ORM d'execution, Doctrine ne
+     * sert qu'a schema:update/migrate - getDoctrineMetadata() y
+     * echouerait sur un appel a une methode d'un objet null).
+     *
+     * Ne couvre PAS la notation jointe ("join.colonne", extractXJoin()) :
+     * perimetre volontairement limite au cas le plus frequent et le plus
+     * expose (filtre direct sur l'entite de base).
+     *
+     * @return array<string,true>
+     */
+    private function allowedColumns(\stdClass $entity): array
+    {
+        $class = get_class($entity);
+        if (!isset(self::$allowedColumnsCache[$class])) {
+            $names = [];
+            foreach ((new \ReflectionClass($entity))->getProperties() as $property)
+                $names[$property->getName()] = true;
+            self::$allowedColumnsCache[$class] = $names;
+        }
+
+        return self::$allowedColumnsCache[$class];
+    }
+
     private function filter(\stdClass $entity, QueryBuilder $qb)
     {
         $this->currentqb = $qb;
         $getparam = Request::$uri_get_param;
+        $allowedColumns = $this->allowedColumns($entity);
 
         $this->currentqb->handlesoftdelete();
 
@@ -190,11 +228,20 @@ class Lazyloading implements \JsonSerializable
 
                 $attr[0] = $this->extractXJoin($join[0], $attr[0]);
                 $this->filterswicher($attr[1], $attr[0], $value);
-            } else if ($this->currentqb->hasrelation && isset($attr[1]))
-                $this->filterswicher($attr[1],  "this." . $join[0], $value);
+            } else if ($this->currentqb->hasrelation && isset($attr[1])) {
+                if (!isset($allowedColumns[$join[0]])) {
+                    \Log::warning("Lazyloading::filter() : colonne de filtre inconnue ignoree : " . $join[0]);
+                    continue;
+                }
+                $this->filterswicher($attr[1], "this." . $join[0], $value);
             //                $this->filterswicher($attr[1], strtolower(get_class($entity)) . "." . $join[0], $value);
-            elseif (isset($attr[1]))
+            } elseif (isset($attr[1])) {
+                if (!isset($allowedColumns[$join[0]])) {
+                    \Log::warning("Lazyloading::filter() : colonne de filtre inconnue ignoree : " . $join[0]);
+                    continue;
+                }
                 $this->filterswicher($attr[1], $join[0], $value);
+            }
             //            else
             //                $this->filterswicher("", $join[0], $value);
 
@@ -235,7 +282,7 @@ class Lazyloading implements \JsonSerializable
         global $global_config;
         if ($entity) {
             $this->entity = $entity;
-            $classname = get_class($entity);
+            $classname = \Model::shortClassName($entity);
             $this->classname = strtolower($classname);
             $this->entityname = $global_config[$classname]['name'];
             //            $this->class = $classname;
@@ -290,7 +337,7 @@ class Lazyloading implements \JsonSerializable
     { //
         if ($entity) {
             $this->entity = $entity;
-            $classname = strtolower(get_class($entity));
+            $classname = strtolower(\Model::shortClassName($entity));
             $this->classname = $classname;
             //            $this->class = $classname;
             // $this->id_lang = $id_lang;

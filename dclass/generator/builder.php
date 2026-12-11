@@ -295,72 +295,62 @@ CREATE TABLE `$lc_entity\_lang` (
             break;
 
         case '--force':
+            // ETAPE 7.x : remplace l'ancienne execution directe (ALTER/
+            // CREATE joues a la main sur la connexion, sans fichier ni
+            // tracking dvups_migration - debt documentee TODO.md "D8" :
+            // "schema:update --force peut repondre success sans appliquer
+            // un renommage d'index - passer par une migration reste la
+            // parade"). Desormais : le diff Doctrine est ecrit dans un
+            // VRAI fichier de database/migration/ (meme format qu'une
+            // migration ecrite a la main), puis joue via
+            // MigrationRunner::run(['force' => true]) - memes garanties
+            // que `migrate --force` (tracking dans dvups_migration,
+            // idempotence, apercu automatique). Enchaine en UNE commande
+            // tout le flux documente en 6.5 (schema:update --dump-sql ->
+            // fichier de migration -> migrate --force) : accelere le
+            // developpement, au prix de la relecture humaine du SQL
+            // avant execution (reprise de donnees, ordre des DROP entre
+            // tables liees par FK) - choix assume, le fichier genere
+            // reste sur disque pour une relecture APRES coup si besoin.
+            $migrationFile = \dclass\devups\Migration\MigrationRunner::writeMigrationFromSqlDump($result);
 
-            require ROOT . 'src/requires.php';
+            if ($migrationFile === null) {
+                echo "Rien a faire, le schema est deja aligne avec les entites.\n";
+                break;
+            }
 
-            $entitiestoupdate = [];
-//            foreach ($result as $row) {
-//
-//            }
+            echo "Migration generee : database/migration/" . $migrationFile . "\n\n";
 
-            echo " Updating database schema...\n ";
+            $confirm = function ($migration) {
+                echo "\n[ATTENTION] '" . $migration . "' contient une instruction destructive (DROP/TRUNCATE/DELETE).\n";
+                echo "Tapez « oui » pour confirmer son execution (ou relancez avec --force) : ";
+                $answer = trim((string)fgets(STDIN));
+                return strtolower($answer) === 'oui';
+            };
 
-            // todo: connect to toolrad and update the schema of the entity
+            $result = \dclass\devups\Migration\MigrationRunner::run([
+                'force' => true,
+                'confirm' => $confirm,
+            ]);
 
-            for ($i = 2; $i < count($result); $i++) {
-
-                if (!isset($result[$i]))
-                    break;
-
-                $query = $result[$i];
-                if ($query) {
-
-                    $pos = strpos($query, "ALTER TABLE");
-
-                    if (!$pos)
-                        $pos = strpos($query, "CREATE TABLE");
-
-                    if (!$pos)
-                        continue;
-                    $ent = (explode(" ", trim($query))[2]);
-                    if (!in_array($ent, $entitiestoupdate))
-                        $entitiestoupdate[] = $ent;
-
-                    $sanitize = "";
-                    if (strpos($query,'ADD CONSTRAINT')) {
-                        $fk = get_string_between($query,'KEY (', ')');
-                        $fe = get_string_between($query,'REFERENCES ', ' (');
-
-                        $sanitize = " UPDATE $ent SET $fk = null WHERE (SELECT COUNT(*) FROM $fe WHERE id = $fk) = 0; ";
-                    }
-
-
-                    try {
-
-                        $rqg = new Database();
-                        $rqg->link()->prepare($sanitize.$query)->execute();
-//                        $r = (new DBAL())->executeDbal($sanitize.$query, [], 0, true);
-                        \dclass\devups\Tchutte\DB_dumper::migration($sanitize);
-                        \dclass\devups\Tchutte\DB_dumper::migration($query);
-                    }catch (Exception $exception){
-                        \dclass\devups\Tchutte\DB_dumper::migration("-- ".$query."\n-- ".$exception->getMessage());
-                    }
-
+            if ($result['dry_run']) {
+                echo "Apercu (--force) :\n";
+                foreach ($result['dry_run'] as $entry) {
+                    echo "-- " . $entry['migration'] . ($entry['destructive'] ? " (DESTRUCTIVE)" : "") . " --\n";
+                    echo ($entry['sql'] ?? "(migration PHP - SQL non affichable en dry-run)") . "\n\n";
                 }
             }
-            //if (count($entitiestoupdate) )
-            echo "\n \e[42m \e[1m\e[30m \n[OK] Database schema updated successfully!\n ";
-            echo "\e[0m";
 
+            foreach ($result['ran'] as $file)
+                echo "[OK] " . $file . "\n";
 
-            foreach ($entitiestoupdate as $entity) {
-                //__Generator::core($entity);
-                $backend = new BackendGenerator();
-                $backend->coreGenerator(ucfirst($entity), true);
-            }
+            foreach ($result['refused_destructive'] as $file)
+                echo "[REFUSE] " . $file . " - migration destructive non confirmee.\n";
 
-            echo "\n \e[42m \e[1m\e[30m \n All entity has well been synchronized";
-            echo "\e[0m";
+            foreach ($result['failed'] as $entry)
+                echo "[ECHEC] " . $entry['migration'] . " - " . $entry['error'] . "\n";
+
+            echo count($result['ran']) . " migration(s) jouee(s).\n";
 
             break;
         default:
@@ -374,6 +364,129 @@ CREATE TABLE `$lc_entity\_lang` (
     echo "\n";
     die;
 
+}
+
+if ($argv[1] === 'upgrade:entities') {
+
+    // LOT 1.3 (v8.0) : convertit les entites Doctrine d'un projet
+    // utilisateur (docblocks annotations -> attributs PHP 8), avec le MEME
+    // convertisseur que celui utilise pour migrer le framework lui-meme
+    // (ETAPE 1.2 - voir TODO.md). `--dry-run` liste les fichiers qui
+    // seraient modifies sans rien ecrire. Cible par defaut : src/ a la
+    // racine du projet ; un chemin peut etre passe en $argv[2] (sauf si
+    // c'est l'option --dry-run elle-meme).
+    require __DIR__ . '/EntityAttributeConverter.php';
+
+    $dryRun = in_array('--dry-run', $argv, true);
+    $target = ROOT . 'src';
+    if (isset($argv[2]) && $argv[2] !== '--dry-run') {
+        $target = $argv[2];
+    }
+
+    if (!is_dir($target)) {
+        echo "\n > repertoire introuvable : $target\n";
+        die;
+    }
+
+    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($target, FilesystemIterator::SKIP_DOTS));
+    $changed = [];
+    $unchanged = 0;
+    foreach ($iterator as $file) {
+        if ($file->getExtension() !== 'php') {
+            continue;
+        }
+        $path = $file->getPathname();
+        if (EntityAttributeConverter::convertFile($path, $dryRun)) {
+            $changed[] = $path;
+        } else {
+            $unchanged++;
+        }
+    }
+
+    echo "\n" . ($dryRun ? "[dry-run] " : "") . count($changed) . " fichier(s) converti(s) (annotations -> attributs), $unchanged inchange(s) :\n";
+    foreach ($changed as $path) {
+        echo " - $path\n";
+    }
+    echo "\n";
+    die;
+}
+
+if ($argv[1] === 'bench') {
+    // ETAPE 8.x : mesure le temps de reponse d'un jeu de routes sur un
+    // serveur DEJA LANCE (php devups serve) et ecrit l'instantane sous
+    // benchmarks/<version>.json, pour comparer plus tard deux versions
+    // avec `bench:compare` sans avoir a rejouer les memes mesures a la
+    // main a chaque fois (CHANGELOG.md dit CE qui a change, bench dit DE
+    // COMBIEN c'est plus rapide/lent).
+    require __DIR__ . '/../devups/Bench/BenchRunner.php';
+
+    $version = null;
+    $routes = null;
+    $n = 20;
+    $baseUrl = null;
+    foreach (array_slice($argv, 2) as $arg) {
+        if (str_starts_with($arg, '--routes='))
+            $routes = array_values(array_filter(array_map('trim', explode(',', substr($arg, 9)))));
+        elseif (str_starts_with($arg, '--n='))
+            $n = (int)substr($arg, 4);
+        elseif (str_starts_with($arg, '--base-url='))
+            $baseUrl = substr($arg, 11);
+        elseif (substr($arg, 0, 2) !== '--')
+            $version = $arg;
+    }
+
+    try {
+        $result = \dclass\devups\Bench\BenchRunner::run(array_filter([
+            'version' => $version,
+            'routes' => $routes,
+            'n' => $n,
+            'base_url' => $baseUrl,
+        ], fn($v) => $v !== null));
+    } catch (\RuntimeException $exception) {
+        echo "\n[ECHEC] " . $exception->getMessage() . "\n";
+        die;
+    }
+
+    $file = \dclass\devups\Bench\BenchRunner::writeResult($result);
+
+    echo "\nBenchmark '" . $result['version'] . "' (" . $result['n'] . " requete(s)/route, commit " . ($result['commit'] ?? '?') . ") :\n\n";
+    foreach ($result['routes'] as $route => $stats)
+        echo "  " . $route . " : mediane " . $stats['median_ms'] . " ms (min " . $stats['min_ms'] . ", p95 " . $stats['p95_ms'] . ", moyenne " . $stats['mean_ms'] . ")\n";
+
+    echo "\nEcrit dans " . $file . "\n";
+    die;
+}
+
+if ($argv[1] === 'bench:compare') {
+    require __DIR__ . '/../devups/Bench/BenchRunner.php';
+
+    if (!isset($argv[2], $argv[3])) {
+        echo "\n > usage : php devups bench:compare <version-avant> <version-apres>\n";
+        die;
+    }
+
+    try {
+        $diff = \dclass\devups\Bench\BenchRunner::compare($argv[2], $argv[3]);
+    } catch (\RuntimeException $exception) {
+        echo "\n[ECHEC] " . $exception->getMessage() . "\n";
+        die;
+    }
+
+    echo "\n" . $diff['before']['version'] . " (" . ($diff['before']['date'] ?? '?') . ")"
+        . "  ->  " . $diff['after']['version'] . " (" . ($diff['after']['date'] ?? '?') . ")\n\n";
+
+    foreach ($diff['routes'] as $route => $row) {
+        if ($row['before_median_ms'] === null || $row['after_median_ms'] === null) {
+            echo "  " . $route . " : absent d'un des deux instantanes, ignore.\n";
+            continue;
+        }
+        $sign = $row['delta_ms'] > 0 ? '+' : '';
+        echo "  " . $route . " : " . $row['before_median_ms'] . " ms -> " . $row['after_median_ms'] . " ms "
+            . "(" . $sign . $row['delta_ms'] . " ms, " . $sign . $row['delta_pct'] . "%)\n";
+    }
+
+    echo "\n";
+    die;
 }
 
 if ($argv[1] === 'transaction:rollback') {
@@ -824,6 +937,11 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
             // --force saute la confirmation d'une migration destructive
             // (DROP/TRUNCATE/DELETE) - en production (__prod), seul
             // --force passe, jamais la confirmation interactive "oui".
+            // --force affiche aussi l'apercu (comme --dry-run) juste avant
+            // d'executer pour de vrai, en UNE commande : evite le double
+            // appel manuel "migrate --dry-run" puis "migrate" documente en
+            // 6.5 pour qui veut aller vite ; sans --force, l'etape par
+            // etape (dry-run seul, puis migrate seul) reste possible.
             $dryRun = in_array('--dry-run', $argv, true);
             $force = in_array('--force', $argv, true);
             $step = in_array('--step', $argv, true);
@@ -852,6 +970,18 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
                     echo ($entry['sql'] ?? "(migration PHP - SQL non affichable en dry-run)") . "\n\n";
                 }
                 break;
+            }
+
+            // --force : MigrationRunner::run() a rempli 'dry_run' (apercu)
+            // au fil de l'execution reelle - on l'affiche ici avant les
+            // resultats, pour obtenir en UNE commande le meme
+            // enchainement que "migrate --dry-run" puis "migrate".
+            if ($force && $result['dry_run']) {
+                echo "Apercu (--force) :\n";
+                foreach ($result['dry_run'] as $entry) {
+                    echo "-- " . $entry['migration'] . ($entry['destructive'] ? " (DESTRUCTIVE)" : "") . " --\n";
+                    echo ($entry['sql'] ?? "(migration PHP - SQL non affichable en dry-run)") . "\n\n";
+                }
             }
 
             foreach ($result['ran'] as $file)

@@ -87,6 +87,32 @@ function redirect($url = "", $admin = false){
     die;
 }
 
+/**
+ * ETAPE 7.x (session expiree -> redirection) : SEULE porte d'entree pour
+ * valider un chemin de redirection "retour a la page voulue" venant d'un
+ * parametre utilisateur (?redirect=...) avant de l'utiliser dans un
+ * header('location: ...') - voir Router::manage() (redirection vers
+ * login.php) et Dvups_adminController::connexionAction() (retour apres
+ * connexion). N'accepte qu'un chemin LOCAL commencant par un seul '/'
+ * (jamais '//' ni un schema 'http(s)://') : empeche l'open redirect
+ * classique ou un attaquant controlerait la destination finale d'un lien
+ * de connexion partage a la victime. Retourne null si invalide - jamais
+ * la valeur d'entree telle quelle.
+ *
+ * @param mixed $path
+ */
+function dv_valid_local_redirect($path): ?string
+{
+    if (!is_string($path) || $path === '')
+        return null;
+    if ($path[0] !== '/' || ($path[1] ?? '') === '/')
+        return null;
+    if (str_contains($path, '://') || preg_match('/[\r\n]/', $path))
+        return null;
+
+    return $path;
+}
+
 if(!isset($_SESSION["__lang"] )){
     $_SESSION["__lang"] = "fr";
 }

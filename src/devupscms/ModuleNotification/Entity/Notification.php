@@ -1,95 +1,100 @@
 <?php
+
+namespace devupscms\ModuleNotification\Entity;
+
 // user \dclass\devups\model\Model;
 use devupscms\ModulePushNotification\Entity\Workers;
 use Google\Auth\Credentials\ServiceAccountCredentials;
 
-/**
- * @Entity @Table(name="notification")
- * */
-class Notification extends Model implements JsonSerializable
+use Doctrine\ORM\Mapping as ORM;
+#[ORM\Entity]
+#[ORM\Table(name: "notification")]
+class Notification extends \Model implements \JsonSerializable
 {
 
     public static $send_sms = false;
     public static $send_push = false;
 
     /**
-     * @Id @GeneratedValue @Column(type="integer")
      * @var int
-     * */
+     */
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column(type: "integer")]
     protected $id;
 
     /**
      * store the date when the notification has been read
-     * @Column(name="viewedat", type="datetime"  , nullable=true)
      * @var datetime
-     **/
+     */
+    #[ORM\Column(name: "viewedat", type: "datetime", nullable: true)]
     protected $viewedat;
 
     /**
      * specify if the notification has been seen in the list of notification (either on top widget or list view)
      * -1 : ping => the initial request will take all the notification less than the date of the device and where status=-1
-     *  then the timers request will take by the latest notification date and ping = 1
+     * then the timers request will take by the latest notification date and ping = 1
      * 0 : unread => specify if the notification has been seen in the list of notification (either on top widget or list view)
      * 1 : read
-     * @Column(name="status", type="integer" , length=1 )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "status", type: "integer", length: 1)]
     protected $status = -1;
 
     /**
-     * @Column(name="entity", type="string" , length=55 )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "entity", type: "string", length: 55)]
     protected $entity;
     /**
-     * @Column(name="entityid", type="integer"  )
      * @var integer
-     **/
+     */
+    #[ORM\Column(name: "entityid", type: "integer")]
     protected $entityid;
 
     /**
-     * @Column(name="path", type="string" , length=255 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "path", type: "string", length: 255, nullable: true)]
     protected $path;
     /**
-     * @Column(name="image", type="string" , length=255 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "image", type: "string", length: 255, nullable: true)]
     protected $image;
     /**
-     * @Column(name="content", type="string" , length=255 , nullable=true)
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "content", type: "string", length: 255, nullable: true)]
     protected $content;
     /**
-     * @Column(name="redirect", type="string" , length=255, nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "redirect", type: "string", length: 255, nullable: true)]
     protected $redirect;
 
     /**
-     * @ManyToOne(targetEntity="\Notificationtype")
-     * @JoinColumn(onDelete="set null")
-     * @var \Notificationtype
+     * @var Notificationtype
      */
+    #[ORM\ManyToOne(targetEntity: "\Notificationtype")]
+    #[ORM\JoinColumn(onDelete: "set null")]
     public $notificationtype;
 
     /**
      * the user_id of the one who emitted the push notification
-     * @Column(name="emitted_by", type="integer" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "emitted_by", type: "integer", nullable: true)]
     protected $emitted_by;
     /**
-     * @Column(name="user_id", type="integer" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "user_id", type: "integer", nullable: true)]
     public $user_id;
     /**
-     * @Column(name="admin_id", type="integer" , nullable=true )
      * @var string
-     **/
+     */
+    #[ORM\Column(name: "admin_id", type: "integer", nullable: true)]
     public $admin_id;
 
     public function __construct($id = null)
@@ -342,7 +347,7 @@ class Notification extends Model implements JsonSerializable
 
         global $global_config;
         self::$send_sms = $sendsms;
-        $class = $global_config[get_class($entity)];
+        $class = $global_config[\Model::shortClassName($entity)];
         $classname = strtolower($class['name']);
         $type = Notificationtype::where(["entity" => $classname, "_key" => $event])
             ->where("this.session", $session)
@@ -351,7 +356,7 @@ class Notification extends Model implements JsonSerializable
         //die(var_dump($type));
         if (is_null($type)) {
 
-            $langs = Dvups_lang::allrows();
+            $langs = \Dvups_lang::allrows();
             $content = [];
             foreach ($langs as $lang) {
                 $content[$lang->iso_code] = "no content";
@@ -392,11 +397,11 @@ class Notification extends Model implements JsonSerializable
         if (!__prod)
             return 0;
 
-        $sms_api_key2 = Configuration::get("sms_api_key2");
+        $sms_api_key2 = \Configuration::get("sms_api_key2");
         if (!$sms_api_key2)
             return 0;
 
-        $response = Request::initCurl("https://spacekolasms.com/api/sendsms?api_key=" . $sms_api_key2)
+        $response = \Request::initCurl("https://spacekolasms.com/api/sendsms?api_key=" . $sms_api_key2)
             ->data([
                 "phonenumber" => $receiver->phonenumber,
                 "message" => $notification->content,
@@ -420,15 +425,15 @@ class Notification extends Model implements JsonSerializable
                 'detail' => t("you most specify destination (s)"),
             ];
 
-        $from = Configuration::get("sms_sender_id");
-        $gateway_url = Configuration::get("sms_api");
+        $from = \Configuration::get("sms_sender_id");
+        $gateway_url = \Configuration::get("sms_api");
 
-        $access = Request::initCurl($gateway_url . "auth?type=" . Configuration::get("sms_refresh_token"))
+        $access = \Request::initCurl($gateway_url . "auth?type=" . \Configuration::get("sms_refresh_token"))
             ->raw_data(
                 [
-                    "type" => Configuration::get("sms_type"),
-                    "username" => Configuration::get("sms_username"),
-                    "password" => Configuration::get("sms_password"),
+                    "type" => \Configuration::get("sms_type"),
+                    "username" => \Configuration::get("sms_username"),
+                    "password" => \Configuration::get("sms_password"),
                 ]
             )
             ->send()
@@ -456,7 +461,7 @@ class Notification extends Model implements JsonSerializable
 
         try {
 
-            $output = Request::initCurl($gateway_url . "sms/mt/v2/send")
+            $output = \Request::initCurl($gateway_url . "sms/mt/v2/send")
                 ->raw_data([$sms_body])
                 ->addHeader('Authorization', "Bearer " . $access->payload->access_token)
                 ->send();
@@ -464,7 +469,7 @@ class Notification extends Model implements JsonSerializable
             \Log::info("sms sent" . $event . " dest: " . $destination . " : " . $output->_response);
             //var_dump($output);
 
-        } catch (Exception $exception) {
+        } catch (\Exception $exception) {
 
             \Log::error($exception);
             //echo $exception->getMessage();
@@ -476,7 +481,7 @@ class Notification extends Model implements JsonSerializable
         if ($mb === null)
             $mb = [sm_from => PROJECT_NAME];
         if ($this->id) {
-            Reportingmodel::init($this->notificationtype->getEmailmodel())
+            \Reportingmodel::init($this->notificationtype->getEmailmodel())
                 ->addReceiver($mb)
                 ->sendMail(["notification" => $this->content]);
         }
@@ -487,7 +492,7 @@ class Notification extends Model implements JsonSerializable
     public function jsonSerialize()
     {
         //        $entity = ucfirst($this->entity);
-        if (Request::get("jsonmodel") == "html") {
+        if (\Request::get("jsonmodel") == "html") {
             global $viewdir;
             $viewdir[] = ROOT . "admin/views";
             return [
@@ -495,7 +500,7 @@ class Notification extends Model implements JsonSerializable
                 'viewedat' => $this->viewedat,
                 'read' => $this->status > 0,
                 'notificationtype' => $this->notificationtype->_key,
-                'html' => Genesis::getView("default.notification_item", ["notification" => $this]),
+                'html' => \Genesis::getView("default.notification_item", ["notification" => $this]),
                 'status' => $this->status,
                 'created_at' => $this->getTimeStamp(),
                 //                'target' => $entity::find($this->entityid),
@@ -593,7 +598,7 @@ class Notification extends Model implements JsonSerializable
 
         $type = $notification->notificationtype;
         if (self::$send_push && __prod) {
-            Push_subscription::initPusher();
+            \Push_subscription::initPusher();
         }
 
         foreach ($receivers as $receiver) {
@@ -631,7 +636,7 @@ class Notification extends Model implements JsonSerializable
                 self::sendSMS($nb, $receiver);
 
             if ($next) {
-                Push_subscription::where([
+                \Push_subscription::where([
                     'status' => 1,
                     'user_id' => $receiver->id,
                 ])->cursor(function ($pusher) use ($msg, $next, $notification, $receiver) {
@@ -677,7 +682,7 @@ INSERT INTO mail_queues (mail_campaign_id, client_id, email, send)
     }
 
     /**
-     * @param User|null $user the receiver of the push notification
+     * @param \User|null $user the receiver of the push notification
      * @param $message
      * @param $link
      * @param $icon
@@ -690,13 +695,13 @@ INSERT INTO mail_queues (mail_campaign_id, client_id, email, send)
             return [];
 
         if ($user)
-            $subscriptions = Push_subscription::where(
+            $subscriptions = \Push_subscription::where(
                 [
                     'user_id' => $user->id,
                 ]
             )->get();
         else
-            $subscriptions = Push_subscription::where(
+            $subscriptions = \Push_subscription::where(
                 [
                     'subscription_type' => 'user',
                 ]
@@ -712,3 +717,6 @@ INSERT INTO mail_queues (mail_campaign_id, client_id, email, send)
         }
     }
 }
+
+// ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
+class_alias(Notification::class, 'Notification');
