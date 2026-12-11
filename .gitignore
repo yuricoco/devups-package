@@ -36,3 +36,9 @@ error_log
 /.phpunit.cache/
 /.phpunit.result.cache
 /tests/_output/
+
+# Chantier v8.2 - LOT 5 : rapport de couverture (compose test:coverage),
+# regenere a la demande, jamais versionne (gros, non stable d'un run a
+# l'autre si de nouveaux tests sont ajoutes ailleurs).
+/coverage-html/
+/coverage.clover

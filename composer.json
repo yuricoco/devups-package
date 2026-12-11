@@ -74,6 +74,7 @@
     "scripts": {
         "test": "phpunit",
         "test:windows": "phpunit --exclude-group proc-open-hang",
+        "test:coverage": "phpunit --coverage-html=coverage-html --coverage-text --coverage-clover=coverage.clover",
         "test:unit": "phpunit --testsuite unit",
         "test:integration": "phpunit --testsuite integration",
         "test:e2e": "phpunit --testsuite e2e",
