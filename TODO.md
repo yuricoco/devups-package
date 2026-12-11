@@ -5456,3 +5456,152 @@ directement sur `gh run watch` : les 3 jobs matriciels (PHP 8.3/8.4/8.5)
 passent au vert, `composer test` (428 tests locaux hors
 `proc_open`-hang Windows) et `composer phpstan` compris.
 
+## Chantier v8.2 (competitivite framework) - EN COURS
+
+Suite du Chantier v8.1 (ORM) : sept angles morts identifies par le dev,
+visant a rendre Devups "competitif" face a Symfony/Laravel/Slim pour des
+developpeurs externes. Branche `release/v8.0`, un commit (ou une petite
+serie) par lot, independants.
+
+### LOT 1 - Reproductibilite tests/CI - FAIT
+
+Verifie sur un clone **fraichement clone** de `release/v8.0` (pas le
+checkout de travail habituel) que `composer install && composer test`
+fonctionne sans configuration manuelle au-dela de `cp .env.example .env` :
+
+- `composer install` : propre, aucune erreur (genere `config/constante.php`
+  via le script `post-install-cmd` deja en place).
+- CI GitHub (`gh run list`) : verifiee verte sur le dernier push et la
+  derniere PR de `release/v8.0` (voir section CI ci-dessus, corrigee le
+  2026-12-11).
+- `composer test` (toutes suites, un seul processus PHPUnit) : **reproduit
+  le hang `proc_open` deja documente au Chantier v8.1** (section juste
+  au-dessus) - jamais verifie sur un clone neuf jusqu'ici, jamais
+  documente pour un contributeur externe, et jamais contournable sans
+  connaitre a l'avance la liste exacte des 15 classes en cause dans ce
+  fichier. Confirme : le processus `phpunit` et un sous-processus `php`
+  qu'il a lance (migration via `proc_open`) restent bloques l'un sur
+  l'autre indefiniment (observe via `Get-Process php`, tues manuellement).
+- **Corrige** : les 15 classes concernees (`LogHandlerTest`,
+  `ManageServeSessionGuardTest`, `CliMigrateFlagTest`,
+  `CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`,
+  `CmsOldImageTablesDropTest`, `GeneratorNamespaceEmissionTest`,
+  `ImageExtensionColumnMigrationTest`, `LangScanCommandTest`,
+  `LocationDropMigrationTest`, `MigrationRunnerTest`,
+  `OrphanActionsCleanupMigrationTest`, `TranslatedRowBilingualFormatTest`,
+  `TranslatedRowWithoutLangRowTest`, `TreeStatusUniqueConstraintsMigrationTest`)
+  balisees `#[Group('proc-open-hang')]` (attribut PHPUnit, aucun changement
+  de comportement) ; nouveau script `composer test:windows` (`phpunit
+  --exclude-group proc-open-hang`) ; note ajoutee au README (section
+  Tests). La CI (Ubuntu, non concernee) continue `composer test` sans
+  exclusion. Reverifie sur le clone neuf apres correction : 416 tests,
+  0 erreur (hors `CompositeKeyFixtureTest.php`, fixture locale **jamais
+  commitee** du Chantier v8.1 qui depend du module `devupstest/`
+  gitignore - absent par construction sur un vrai clone neuf, donc sans
+  rapport avec la reproductibilite reelle du depot).
+- Pas d'autre gap trouve : `.env.example` et `config/constante.example.php`
+  existent deja, le README documente deja l'installation et les 4 commandes
+  de test (`composer test[:unit|:integration|:e2e]`) avec le detail de la
+  base dediee - rien a ajouter cote doc "quickstart contributeur" au-dela
+  du caveat Windows ci-dessus.
+
+### LOT 2 - Portabilite SGBD - EVALUE, PAS IMPLEMENTE (trop volumineux pour ce chantier)
+
+Demande : etudier une abstraction SQLite (tests) / PostgreSQL au-dela de
+`pdo_mysql`, sans reecrire tout l'ORM Tchutte.
+
+**Surface codee en dur sur MySQL, mesuree avant tout engagement** :
+
+1. `config/Database.php` : DSN `'mysql:host=...'` en dur (connexion PDO
+   d'execution, partagee via `DBAL::pdo()`).
+2. `DBAL::getEntityManager()` (`dclass/devups/Tchutte/DBAL.php:174`) :
+   `'driver' => 'pdo_mysql'` en dur - utilise reellement (pas du code mort,
+   voir `config/dependanceInjection.php:67`) pour les metadonnees Doctrine
+   (`schema:update`, `install`), charset `utf8mb4` force "sinon Doctrine
+   cree toute nouvelle table en utf8mb3" (commentaire deja present).
+3. **`QueryBuilder`/`DBAL` (2177 + 1897 lignes) utilisent des fonctions SQL
+   MySQL-specifiques dans le chemin d'execution normal, pas seulement en
+   peripherie** :
+   - `GROUP_CONCAT(... SEPARATOR '')` (`QueryBuilder.php:120,1803`) : coeur
+     meme de l'hydratation **bilingue** (assemble les lignes `<table>_lang`
+     d'une entite traduite en une seule colonne) - touche potentiellement
+     TOUTE entite traduite (`Tree`, `Cmscontent`, `Status`...), pas un cas
+     marginal. SQLite a `group_concat()` mais une syntaxe de separateur
+     differente ; PostgreSQL a `string_agg()`, nom et signature differents.
+   - `DATE_FORMAT($column, '%d'|'%m'|'%Y'|'%Y-%m-%d'|'%H')`
+     (`QueryBuilder.php:795-827`, filtres de date du QueryBuilder) :
+     n'existe pas sous SQLite (`strftime()`) ni sous PostgreSQL
+     (`to_char()`) - syntaxe et nom totalement differents dans les 3
+     moteurs.
+   - DDL genere en dur avec `ENGINE=InnoDB`, `AUTO_INCREMENT`,
+     `CHARSET=utf8mb4` dans **3 endroits distincts** :
+     `MigrationRunner.php:79-85` (table `dvups_migration` elle-meme, donc
+     une table que l'app cree a l'installation sur TOUT moteur),
+     `dclass/generator/RequestGenerator.php:162-195` (SQL genere pour
+     chaque nouvelle entite) et `dclass/generator/builder.php:260`.
+4. `DB_dumper.php` (sauvegarde) et `RequestGenerator.php` (creation de la
+   base) passent par `mysqldump`/un DSN `mysql:` en dur - hors ORM, mais
+   meme dependance.
+
+**Conclusion (comme demande, documentee plutot que cachee)** : porter
+meme "SQLite seul pour les tests" demanderait de toucher le coeur du
+chemin d'hydratation bilingue (`GROUP_CONCAT`) et les filtres de date du
+`QueryBuilder` - exactement la partie de l'ORM que le Chantier v8.1 vient
+de stabiliser et de documenter comme "un seul chemin d'hydratation,
+nettement plus robuste". Introduire une seconde branche de dialecte SQL
+dans ce meme code, sans suite de tests d'integration qui tourne deja sur
+les deux moteurs pour la valider, est un risque de regression largement
+hors de proportion avec le gain ("tests plus rapides en local") pour ce
+chantier. Ce n'est PAS une extension additive comme le batching `with()`
+du Chantier v8.1 (option 3) : c'est une modification du comportement
+existant sur son chemin le plus utilise (toute entite traduite).
+
+**Recommandation** : ne pas ouvrir ce chantier maintenant. Si un besoin
+reel apparait (ex. CI plus rapide, deploiement chez un client sans
+MySQL), le decouper en sous-etapes separement livrables et testables :
+(a) `Database.php`/`getEntityManager()` lisant un `DB_DRIVER` au lieu du
+DSN en dur (mecanique, faible risque, gain nul seul) ; (b) une couche
+`Dialect` qui centralise `GROUP_CONCAT`/`DATE_FORMAT`/DDL (le vrai travail,
+a tester sur MySQL ET SQLite en parallele avant de merger) ; (c) qu'un
+chantier dedie, pas un lot parmi sept.
+
+### LOT 3 - Signaux de confiance open-source - FAIT
+
+Ajoute `SECURITY.md` (versions supportees, procedure de signalement reliee
+aux audits de securite deja menes - ETAPES B/H/K/L/S/U ci-dessus),
+`CONTRIBUTING.md` (mise en place de l'environnement, convention de commit
+et de test deja en vigueur, carte des zones du code), `CODE_OF_CONDUCT.md`
+(scope reduit a ce depot et son contact) et `LICENSE` (MIT - manquait alors
+que `composer.json` le declare deja). Contenu redige a partir du README et
+de ce fichier, pas un copier-coller generique.
+
+### LOT 4 - Qualite statique plafonnee (PHPStan) - EVALUE
+
+Point de depart corrige par rapport a la demande initiale : PHPStan est
+**deja au niveau 6** (pas 5) depuis le Chantier v8.0 LOT 7 ("decision
+rouverte, escalade au niveau 6" ci-dessus), avec baselinage en masse
+assume (6019 entrees, ~4150 jamais corrigees - dette gelee explicitement,
+pas cachee).
+
+**Mesure, meme methode que le LOT 7 du Chantier v8.0** (nouvelles erreurs
+par rapport a la baseline figee au niveau 6) :
+
+| Niveau | Nouvelles erreurs |
+|---|---|
+| 6 (actuel) | 0 (baseline) |
+| 7 | 635 |
+| 8 | 668 |
+
+**Recommandation** : ne pas escalader dans ce chantier. 635 (niveau 7) et
+668 (niveau 8) sont d'un ordre de grandeur comparable entre eux (contrairement
+au saut 99 -> 4150 mesure niveau 5 -> 6 au Chantier v8.0) - mais rebaseliner
+~650 erreurs supplementaires en masse, sans le triage ligne par ligne qui
+avait ete fait aux niveaux 2 a 5, reproduirait exactement le choix deja
+assume et documente comme un risque au niveau 6 ("le bruit noie un futur
+vrai signal"). Les niveaux 7/8 ajoutent surtout des exigences de type plus
+strictes sur les tableaux/generiques et les valeurs de retour implicites -
+meme famille de tension deja actee avec le typage dynamique du framework
+(ORM maison, proprietes magiques) que la decision du niveau 6. Dette
+geleee, documentee ici plutot que silencieuse ; a rouvrir seulement avec un
+budget de triage dedie (comme le niveau 6 l'a eu).
+
