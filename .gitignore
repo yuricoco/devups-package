@@ -42,3 +42,9 @@ error_log
 # l'autre si de nouveaux tests sont ajoutes ailleurs).
 /coverage-html/
 /coverage.clover
+
+# Chantier v8.2 - LOT 7 : dependances du comparateur Slim, projet SEPARE
+# de Devups (benchmarks/slim-app/composer.json) - jamais ajoutees au
+# vendor/ principal, jamais versionnees comme tout vendor/composer.lock.
+/benchmarks/slim-app/vendor/
+/benchmarks/slim-app/composer.lock

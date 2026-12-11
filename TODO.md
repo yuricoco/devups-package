@@ -5778,3 +5778,32 @@ seul appelant verifie : `Model.php:361`, interne, jamais expose) ; brute
 par compte ET par IP, verifie toujours actif) ; mot de passe en clair
 (deja `password_hash()`/`password_verify()` depuis l'ETAPE K).
 
+### LOT 7 - Benchmark public vs un concurrent - FAIT
+
+`benchmarks/` : generateur de charge sans dependance externe
+(`bench.php`, `curl_multi`), route de comparaison dediee
+(`route/App::benchHelloView()`, JSON pur, sans ORM ni Blade) et
+micro-application Slim isolee (`benchmarks/slim-app/`, jamais ajoutee
+aux dependances principales). Detail complet (methode, limites assumees,
+chiffres) dans `benchmarks/README.md` et `benchmarks/RESULTS.md`.
+
+**Resume** (`php -S`, 300 requetes, concurrence 5, 2026-12-11) :
+
+| Config | Devups | Slim | Ecart |
+|---|---|---|---|
+| Avec OPcache (chiffre a retenir) | 52.2 req/s (p50 95ms) | 216.7 req/s (p50 24ms) | Slim ~4,2x |
+| Sans OPcache | 6.0 req/s (p50 808ms) | 41.8 req/s (p50 117ms) | Slim ~7x |
+
+Trouvaille au passage : OPcache apporte ~8,7x a Devups contre ~5,2x a
+Slim - la compilation PHP repetee a chaque requete (sans OPcache) penalise
+disproportionnellement le plus gros classmap de Devups, ce qui gonfle
+artificiellement l'ecart par rapport a une configuration de production
+reelle (ou OPcache est la norme). Ecart residuel (~4,2x, avec OPcache)
+attendu et assume : Devups charge a chaque requete l'ensemble de ses
+modules/entites (routeur, ORM, droits, logs) meme pour une route qui n'en
+utilise aucun, cout d'etre un framework "batteries incluses" face a un
+micro-framework. Pistes pour aller plus loin (non faites ici, voir
+`benchmarks/README.md`) : comparer Symfony/Laravel (perimetre plus proche
+de Devups), mesurer une route qui touche reellement l'ORM, et rejouer sous
+PHP-FPM + nginx plutot que le serveur de developpement integre.
+
