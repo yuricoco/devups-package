@@ -210,6 +210,16 @@ une base dont le nom ne contient pas `test` ou `phpunit`. Pour surcharger les ac
 CI : `.github/workflows/tests.yml` exécute `composer test` sur PHP 8.3,
 8.4 et 8.5 avec un service MySQL, à chaque push/pull request.
 
+**Sous Windows**, `composer test` (toutes les suites dans un seul processus
+PHPUnit) peut **bloquer indéfiniment** : certains tests `tests/Integration/`
+lancent un sous-processus (`proc_open`, ex. `php devups migrate`) et ce
+sous-processus ne rend jamais la main sur cette plateforme - problème
+d'environnement Windows, sans rapport avec leur contenu, vérifié
+reproductible sur un clone neuf. Ces tests sont balisés
+`#[Group('proc-open-hang')]` ; utiliser `composer test:windows` (exclut ce
+groupe) pour un retour fiable en local sous Windows. La CI (Ubuntu) n'est
+pas concernée et continue d'exécuter `composer test` sans exclusion.
+
 La suite e2e ouvre chaque écran liste et chaque formulaire du back-office pour
 toutes les entités déclarées : les écrans connus comme cassés sont listés dans
 `tests/E2E/AdminScreensTest.php` (`KNOWN_BROKEN`) et signalés comme incomplets.

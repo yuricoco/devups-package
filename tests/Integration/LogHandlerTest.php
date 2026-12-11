@@ -10,6 +10,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * globales dans le processus PHPUnit lui-meme, ou elles resteraient
  * actives pour le reste de la suite.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class LogHandlerTest extends DatabaseTestCase
 {
     private function runTrigger(string $mode, bool $prod): array

@@ -22,6 +22,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * langue forcee (lazyloading est couvert separement, voir
  * LazyloadingTranslatedRowTest.php).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class TranslatedRowWithoutLangRowTest extends DatabaseTestCase
 {
     /**

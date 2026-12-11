@@ -27,6 +27,7 @@ use PHPUnit\Framework\TestCase;
  * EntityNaming::namespaceNameFor()/relatedEntityFqcn() (repli bare si
  * cette entite n'est pas encore namespacee).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class GeneratorNamespaceEmissionTest extends TestCase
 {
     private string $workdir;
