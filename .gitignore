@@ -19,7 +19,7 @@
 /database/*
 !/database/migration/
 !/database/seed/
-/tuto_doc/*.html
+/tuto_doc/
 /*.log
 error_log
 

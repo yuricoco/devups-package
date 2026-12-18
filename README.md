@@ -596,17 +596,11 @@ Logique dans `dclass/devups/Bench/BenchRunner.php`.
   Devups et des datacores, aucune classe PHP chargée) :
   `dclass/generator/OpenApiGenerator.php` et
   `dclass/generator/DocGuideGenerator.php`.
-- **Tutoriel complet (4 tomes, PDF)** : `tuto_doc/` - Tome I (le socle et
-  le démarrage), Tome II (les données), Tome III (l'interface), Tome IV
-  (les modules fournis, dont le chapitre "Les dettes connues du
-  framework"). Sources Markdown dans `tuto_doc/source/` ; pour
-  régénérer les PDF après une modification des sources :
-  ```bash
-  pip install weasyprint markdown
-  python tuto_doc/source/build.py
-  ```
-  (WeasyPrint dépend de GTK/Pango - sous Windows, installer le runtime
-  GTK3 si `import weasyprint` échoue avec "cannot load library
-  libgobject-2.0-0"). `build.py` écrit les 4 PDF directement dans
-  `tuto_doc/` (et des `.html` intermédiaires, non versionnés).
-- Site : https://devups.spacekola.com
+- **Documentation officielle** : site Docusaurus dédié, dépôt séparé
+  (`devups-docs`), publié sur https://devups.spacekola.com. C'est la
+  référence à jour (guide, API, versioning, benchmarks).
+- `tuto_doc/` (ancien tutoriel 4 tomes PDF) n'est plus versionné dans ce
+  dépôt depuis la migration vers le site de documentation - il reste
+  présent en local pour qui en a besoin (régénération via
+  `python tuto_doc/source/build.py`, dépendance WeasyPrint/GTK), mais
+  n'est plus la source de vérité.

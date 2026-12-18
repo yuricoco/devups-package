@@ -5807,3 +5807,20 @@ micro-framework. Pistes pour aller plus loin (non faites ici, voir
 de Devups), mesurer une route qui touche reellement l'ORM, et rejouer sous
 PHP-FPM + nginx plutot que le serveur de developpement integre.
 
+## Desinscription de tuto_doc/ du depot (2026-12-18)
+
+`tuto_doc/` (4 tomes PDF + sources Markdown) retire du suivi git
+(`git rm -r --cached`, ajoute a `.gitignore`) : source de confusion pour
+les nouveaux developpeurs maintenant que la documentation officielle vit
+dans le depot separe `devups-docs` (site Docusaurus,
+https://devups.spacekola.com). Les fichiers restent presents en local
+(non supprimes du disque) car `docs-site/scripts/migrate-tuto.mjs` lit
+encore `tuto_doc/source/tome{1..4}.md` comme source pour generer
+`docs/reference/` dans docs-site - ce pipeline de sync devra etre adapte
+ou abandonne plus tard si `tuto_doc/` disparait completement. README.md
+mis a jour en consequence.
+
+`DEVUPS-REPORT.md` (racine de `backendv4`, jamais suivi par git) n'etait
+deja plus present sur le disque au moment de cette demande - rien a
+faire de ce cote.
+
