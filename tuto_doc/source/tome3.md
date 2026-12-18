@@ -291,7 +291,17 @@ class TaskController extends Controller
 | `hydrateWithJson($object, $jsonform, $deeper = false)` | un tableau décodé depuis le corps JSON | l'API |
 | `form_generat($object, $data, $deeper)` | | |
 
-Les deux premières alimentent `$this->error`, un tableau indexé par nom de champ. Un contrôleur vérifie `if ($this->error)` avant de persister. Le cœur du remplissage appelle, pour chaque champ, le `set<Champ>()` de l'entité s'il existe, et traite sa valeur de retour comme un message d'erreur (Tome II, §5.4).
+Les deux premières alimentent `$this->error`, un tableau indexé par nom de champ (remis à zéro à chaque appel). Un contrôleur vérifie `if ($this->error)` avant de persister. Le cœur du remplissage pose d'abord les relations (`"project.id"`), puis les champs, quel que soit l'ordre des clés reçues — un setter métier peut donc s'appuyer sur une relation déjà posée. Pour chaque champ, le `set<Champ>()` de l'entité est appelé s'il existe, et sa valeur de retour traitée comme un message d'erreur (Tome II, §5.4).
+
+<div class="new" markdown="1">
+**L'identifiant vient toujours de l'URL, jamais du corps de la requête.** Une clé `id`, `ID` ou `x:id` dans `$jsonform`/`$data` est ignorée (casse indifférente, comme pour un appel de méthode PHP) : sans ce garde-fou, `{"id": 28}` dans le corps ferait écrire la ligne 28 au lieu de celle visée par l'URL. Seule exception : créer une entité dont la clé n'est pas générée par la base.
+
+**Une relation facultative reçue à `null` ou `''` est vidée** (`{"project.id": null}` détache `project`) ; une clé absente du corps ne change rien à la relation existante.
+
+**`$dvguarded`** (propriété de l'entité, ex. `public $dvguarded = ['status', 'user'];`) liste les attributs et relations que `hydrateWithJson()`/`form_fillingentity()` ignorent toujours, quelle que soit la requête — les dates système (`created_at`, `updated_at`, `deleted_at`) le sont par défaut, sans le déclarer. Le code PHP de l'application garde la main sur ces champs : il les pose directement (`$entity->status = ...`) après l'appel, ou via un setter dédié appelé explicitement (jamais depuis la boucle d'hydratation).
+
+**`public $dvvalidate = true;`** active, avant chaque setter, un contrôle de la valeur reçue d'après l'attribut `#[ORM\Column]` visé (longueur, type, date valide...) — désactivé par défaut. Une entité qui reçoit un mot de passe ne doit pas l'activer : les espaces de bord y sont retirés. `validate(): array`, facultative sur l'entité, est appelée après l'hydratation pour les règles qui dépendent de plusieurs champs à la fois ; elle renvoie `[champ => message]`, vide si tout va bien.
+</div>
 
 ## 3.5 Les écouteurs d'événements
 
@@ -836,17 +846,35 @@ Le nom comparé est celui de la méthode **réellement résolue** : `index` pour
 // au démarrage de l'application (route/WebService.php, par exemple)
 FrontController::setOwnerColumns([
     'task'    => 'user_id',
-    'comment' => 'author_id',
+    'comment' => 'post.user_id',  // relation directe : le propriétaire du post
+    'user'    => 'id',            // la ligne EST le compte
+    'country' => false,           // entité volontairement commune à tous
 ]);
 ```
 
-Pour une entité de cette liste, `updateCore()`, `deleteCore()` et `uploadCore()` vérifient, par une requête dédiée, que la ligne a bien `<colonne> = Auth::$user_id` ; sinon 403.
+<div class="new" markdown="1">
+**Corrigé en 8.1.** Avant cette version, une entité absente de cette table restait accessible par le chemin générique sans aucun contrôle de propriété (protégée par le seul jeton). **Ce n'est plus le cas** : une entité de `$public_access` qui n'est pas déclarée ici (`false` compris) est désormais refusée (403) par le chemin générique, lectures comprises — voir `FrontController::servesGenericPath()`. Toute entité exposée par le chemin générique doit donc être déclarée, soit avec sa colonne de propriétaire, soit `false` pour une entité délibérément commune à tous.
+</div>
 
-Trois décisions de conception :
+Pour une entité déclarée, le contrôle s'applique maintenant aussi bien en **lecture** qu'en écriture :
 
-1. **L'absence d'une entité est un choix.** Elle reste protégée par le jeton, sans contrôle de propriété supplémentaire.
-2. **Le contrôle passe par une requête dédiée** (`where(...)->count()`), pas par la propriété de l'entité hydratée, qui n'expose pas toujours la colonne de clé étrangère.
-3. **`Router::$admin_route` court-circuite le contrôle.** Ces méthodes sont partagées avec l'API du back-office, où `Auth::$user_id` est vide et où un administrateur ne doit évidemment pas être restreint à « ses » lignes.
+- `detailCore()` et le listing générique ne rendent que les lignes du propriétaire (sauf pour une entité qui expose `restrictToPublicProfile()`, voir §8.6, et sauf en back-office).
+- `updateCore()`, `deleteCore()` et `uploadCore()` refusent (403) une ligne qui n'appartient pas au compte authentifié.
+- `createCore()` et `updateCore()` vérifient la propriété **après** l'écriture (`FrontController::persistOwned()`), dans une transaction annulée si la ligne écrite ne s'avère pas au compte — un corps de requête contenant `user_id` ou `contract.id` ne peut donc pas faire atterrir une ligne chez un autre compte.
+
+Un contrôleur dédié (un `FrontController` par entité, §2.2) obtient la même restriction avec `FrontController::ownedQuery($class)`, une requête déjà filtrée sur le compte connecté (aucune ligne si la session est vide), à compléter comme toute requête :
+
+```php
+public function index()
+{
+    return self::ownedQuery(\Task::class)->orderBy('this.created_at', 'DESC')->lazyloading();
+}
+```
+
+Décisions de conception qui restent vraies :
+
+1. **Le contrôle passe par une requête dédiée** (`where(...)->count()`), pas par la propriété de l'entité hydratée, qui n'expose pas toujours la colonne de clé étrangère.
+2. **`Router::$admin_route` court-circuite le contrôle.** Ces méthodes sont partagées avec l'API du back-office, où `Auth::$user_id` est vide et où un administrateur ne doit évidemment pas être restreint à « ses » lignes.
 
 ## 8.6 Le profil public
 

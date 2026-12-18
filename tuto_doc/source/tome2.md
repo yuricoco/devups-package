@@ -228,7 +228,7 @@ Quatre conventions, toutes mesurées dans le code du framework :
 | `#[ORM\Entity]` | classe | déclare une entité Doctrine |
 | `#[ORM\MappedSuperclass]` | classe | déclare une classe de base dont les colonnes sont héritées |
 | `#[ORM\Table(name: "...")]` | classe | le nom de table |
-| `#[ORM\Table(..., uniqueConstraints: [new ORM\UniqueConstraint(name: ..., columns: [...])])]` | classe | contrainte unique nommée |
+| `#[ORM\UniqueConstraint(name: ..., columns: [...])]` | classe | contrainte unique nommée |
 | `#[ORM\Id]`, `#[ORM\GeneratedValue]` | propriété | identité, auto-incrément |
 | `#[ORM\Column(name:, type:, length:, nullable:)]` | propriété | une colonne |
 | `#[ORM\ManyToOne(targetEntity: "\X")]` | propriété | relation propriétaire |
@@ -236,6 +236,19 @@ Quatre conventions, toutes mesurées dans le code du framework :
 | `#[ORM\ManyToMany(targetEntity: "\X")]` | propriété | relation n-n |
 | `#[ORM\JoinColumn(onDelete:, nullable:)]` | propriété | la clé étrangère |
 | `@var` | propriété | le type PHP, lu par l'hydratation (reste en docblock - pas un attribut Doctrine) |
+
+<div class="new" markdown="1">
+**Corrigé en 8.1.** `uniqueConstraints` à l'intérieur de `#[ORM\Table(...)]` est une syntaxe Doctrine 2 ; **Doctrine 3 l'ignore silencieusement** (aucune erreur, mais aucun index non plus). La contrainte s'exprime désormais par un attribut `#[ORM\UniqueConstraint(...)]` séparé, directement sur la classe (au même niveau que `#[ORM\Table]`, pas imbriqué dedans) :
+
+```php
+#[ORM\Entity]
+#[ORM\Table(name: "task")]
+#[ORM\UniqueConstraint(name: "uq_task_slug", columns: ["slug"])]
+class Task extends \Model implements \JsonSerializable
+```
+
+Le générateur (`EntityAttributeConverter`) produit désormais cette forme. Une entité déjà écrite avec l'ancienne syntaxe est à corriger à la main ; la migration `database/migration/2026_12_17_010000_devups_unique_constraints.php` pose les index manquants sur les entités fournies par le framework.
+</div>
 
 ## 2.4 Les propriétés `dv*`
 
@@ -253,6 +266,13 @@ Quatre conventions, toutes mesurées dans le code du framework :
 | `$dvpersistence` | `[]` | les valeurs à écrire |
 | `$dvserialised` | `[]` | les valeurs à sérialiser en JSON |
 | `$with` (protégée) | `[]` | les relations à inclure dans `jsonSerialize()` |
+| `$dvvalidate` | `false` | si vrai, `hydrateWithJson()`/`form_fillingentity()` contrôlent chaque valeur reçue d'après `#[ORM\Column]` (Tome III, §3.4) |
+| `$dvguarded` | `[]` | attributs/relations que l'hydratation depuis une requête ignore toujours (Tome III, §3.4) |
+| `$dvunloaded` | `[]` | posée par le framework : relations que `$responseMapper` demande et que la requête n'a pas chargées (§5.5) |
+
+<div class="new" markdown="1">
+**Ajouté en 8.1.** `$dvvalidate`, `$dvguarded` et `$dvunloaded`, ci-dessus.
+</div>
 
 <div class="new" markdown="1">
 **Corrigé en 7.0 — `$dvold` est un vrai clone.** `Model::hydrate()` posait autrefois `$this->dvold = $this`, une référence au même objet : modifier un champ modifiait aussi sa valeur « avant », aucune différence n'était détectée et l'`UPDATE` n'écrivait rien. `hydrate()` pose désormais `clone $this`, comme le faisait déjà `find()`. Hydrater depuis `new X($id)` ou depuis `X::find($id)` donne le même résultat à l'écriture.
@@ -378,6 +398,8 @@ like  'like binary'  'not like'  ilike  'not ilike'  between  is
 
 <div class="new" markdown="1">
 **Corrigé en 7.0.** La forme à deux arguments est normalisée : `where('col', $valeur)` est une égalité, `where('col', null)` produit `IS NULL`. Auparavant, une valeur qui n'était pas un opérateur connu pouvait être liée comme opérateur et donner un résultat faux sans erreur.
+
+**Corrigé en 8.1 — la forme à trois arguments.** `where('col', $operateur, $valeur)` avec un `$operateur` qui n'est pas dans la liste ci-dessus lève désormais `InvalidArgumentException` au lieu de comparer la colonne au texte de l'opérateur (même défaut que ci-dessus, sur l'autre forme). Pour une liste de valeurs ou un test de nullité, utiliser `whereIn()`, `whereNull()` ou `whereNotNull()`.
 </div>
 
 ### Recherche « contient »
@@ -421,8 +443,8 @@ Un second argument `$outerLink` (`'AND'` par défaut) rattache le groupe entier 
 ->whereDate('col', $v)  ->whereDay(...)  ->whereMonth(...)  ->whereYear(...)  ->whereHour(...)
 ```
 
-<div class="warn" markdown="1">
-**Non corrigé : `whereIn()` et `whereBetween()` ne sont pas paramétrés.** `whereIn()` entoure ses chaînes de quotes par `qb_sanitize()` sans les échapper, et `whereBetween()` interpole ses bornes directement. Toute valeur venant d'une requête HTTP doit être castée (`(int)`) ou validée (liste blanche) avant d'y entrer — ou passer par `whereGroup()` et des `where('col', '=', $v)` répétés.
+<div class="new" markdown="1">
+**Corrigé en 7.1.** `whereIn()`, `in()`, `notIn()` et `whereBetween()` sont paramétrés : les valeurs sont liées, jamais interpolées dans le texte SQL. Une liste vide (`whereIn('col', [])`) ne lève plus d'erreur : `IN ()`, refusé par MySQL, devient une condition toujours fausse — rien n'est dans une liste vide, tout en est en dehors.
 </div>
 
 ## 4.3 Tri, regroupement, limite
@@ -495,6 +517,8 @@ C'est le piège le plus coûteux de cette couche.
 | `->count()`, `->sum()`, `->avg()`, `->max()`, `->min()` | scalaire |
 | `->cursor($callback)` | parcours ligne à ligne |
 
+**Quelle lecture choisir.** `find()`/`findOrNull()` hydratent une vraie entité : les relations sont des objets, les getters (`getXxx()`) s'appliquent. `getRows($colonnes)` rend les valeurs stockées en base telles quelles, sans passer par l'entité ni ses getters — plus rapide pour un simple export ou un calcul, mais sans la logique métier qu'un getter pourrait appliquer.
+
 Après un `find()`, `getInstance()` ou `first()` sans le suffixe `OrNull`, ne jamais tester `if ($entity)` seul : un objet PHP est toujours vrai.
 
 ```php
@@ -565,14 +589,16 @@ if ($existing && $existing->getId()) {
 
 ## 4.8 Qualifier les colonnes
 
-Quand une entité est traduite, la jointure de traduction ramène la table `dvups_lang` sous l'alias `l`, qui a sa propre colonne `name`. Sur une entité traduite qui a aussi une colonne `name`, un `WHERE name = ...` non qualifié devient :
+`this.<colonne>` est le raccourci de `<entité>.<colonne>` : c'est l'écriture normale, partout, pas seulement sur une entité traduite. Dès qu'une entité a des relations (chargées par `with()`, ou jointes par le chemin générique de `FrontController`), une colonne commune aux deux tables (souvent `id`, parfois `status`, `name`...) devient ambiguë si elle n'est pas qualifiée :
 
 ```
-SQLSTATE[23000] ... Column 'name' in where clause is ambiguous
+SQLSTATE[23000] ... Column 'id' is ambiguous
 ```
+
+Quand une entité est traduite, la jointure de traduction ramène en plus la table `dvups_lang` sous l'alias `l`, qui a sa propre colonne `name` — même piège, même cause.
 
 <div class="note" markdown="1">
-**Règle de travail.** Toujours qualifier : `this.<colonne>`. Sur une entité non traduite aussi, par habitude : cela ne coûte rien et prévient le jour où l'entité devient traduite.
+**Règle de travail.** Toujours qualifier : `this.<colonne>`, même sur une entité sans relation ni traduction aujourd'hui : cela ne coûte rien et prévient le jour où elle en gagne une.
 </div>
 
 # Chapitre 5 — Écrire
@@ -603,6 +629,19 @@ Task::delete($id, $force = false);
 ```
 
 Il n'y a pas de `setXxx()` fluide généré : l'affectation directe est le mécanisme. Un `setXxx()` écrit à la main a un autre rôle : il est appelé par le traitement de formulaire (§5.4).
+
+<div class="new" markdown="1">
+**Copier plusieurs lignes en une seule requête.** `Entity::dclone($id, $update)` copie UNE ligne (connue par son id). Pour copier TOUTES les lignes qui correspondent à une condition, chaîner `where()` sur la forme statique et exécuter en `INSERT` :
+
+```php
+// copie toutes les tâches du projet source vers le projet copie, sans boucle PHP
+Task::dclone(null, ['project_id' => $copie])
+    ->where('this.project_id', '=', $source)
+    ->exec(\DBAL::$INSERT);
+```
+
+`$update` remplace des valeurs (ici `project_id`) ; l'identifiant n'est jamais copié, `created_at` repart de maintenant, `updated_at` et `deleted_at` sont vides. Les relations "plusieurs" (ex. les commentaires d'une tâche) et les colonnes traduites (`_lang`) ne sont pas copiées — à refaire à la main si nécessaire.
+</div>
 
 ## 5.2 Un piège d'écriture
 
@@ -669,6 +708,28 @@ Un setter de validation retourne une chaîne d'erreur, il ne lève pas d'excepti
 
 <div class="note" markdown="1">
 **Pour une réponse d'API, préférer une mise en forme explicite.** Sérialiser l'entité expose toutes ses colonnes, y compris celles qui n'ont jamais été documentées comme publiques, et fige le contrat de réponse sur la structure de la table. `User` montre la forme à suivre : `restrictToPublicProfile()` retire l'e-mail et le téléphone quand le demandeur n'est pas le propriétaire (Tome III, §8.6).
+</div>
+
+<div class="new" markdown="1">
+**`public static $responseMapper`, une mise en forme explicite déclarée par l'entité.** Plutôt qu'une mise en forme répétée dans chaque contrôleur, l'entité décrit elle-même ce qu'elle renvoie :
+
+```php
+class Task extends \Model implements \JsonSerializable
+{
+    public static $responseMapper = ['id', 'name', 'nbcomments', 'project_id', 'project' => ['id', 'name']];
+
+    public function valName() { return ucfirst($this->name); }   // facultatif : valeur calculée
+}
+
+Task::select()->with('project', ['name'])->addColumn('SELECT COUNT(*) ...', 'nbcomments')->lazyloading();
+```
+
+- Chaque clé du mapping est rendue, même à `null` si l'attribut est vide : le contrat de réponse ne varie pas d'une ligne à l'autre.
+- À déclarer dans **chaque entité qui en a besoin, jamais dans `Model`** : un seul tableau statique y serait partagé par toutes les entités.
+- `val<Attribut>()`, si elle existe, est appelée pour chaque ligne au lieu de lire la colonne — pour une valeur calculée, jamais pour une requête supplémentaire (le problème N+1 du Tome I).
+- Une relation listée dans le mapping mais absente de `with()` sort à `null` (id compris), avec un avertissement au journal hors production : `->with('project', [...])` est à ajouter à la requête.
+- Le mapping est statique : une tâche de fond ou un test qui le modifie en cours de route doit le remettre à sa valeur de départ.
+- Sans mapping déclaré, `jsonSerialize()` garde son comportement d'avant (aucun changement de contrat pour une entité qui n'en a pas besoin).
 </div>
 
 # Chapitre 6 — Les migrations
