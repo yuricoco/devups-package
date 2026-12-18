@@ -231,6 +231,11 @@ class MigrationRunner
 
         $batch = $step ? null : self::nextBatch();
 
+        // un CREATE TABLE sans ENGINE prend le moteur par defaut du serveur ; MyISAM, frequent en
+        // hebergement mutualise, ignore les cles etrangeres et les transactions
+        if (!$dryRun)
+            \Model::pdo()->exec('SET SESSION default_storage_engine = InnoDB');
+
         foreach ($pending as $file) {
             $path = $dir . $file;
             $isPhp = (bool)preg_match('/\.php$/i', $file);

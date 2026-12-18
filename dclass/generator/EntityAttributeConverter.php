@@ -61,9 +61,10 @@ class EntityAttributeConverter
                             $ucParts = [];
                             foreach ($ucConstraints as $uc) {
                                 $cols = implode(', ', array_map(fn($c) => '"' . $c . '"', $uc['columns']));
-                                $ucParts[] = 'new ORM\\UniqueConstraint(name: "' . $uc['name'] . '", columns: [' . $cols . '])';
+                                $ucParts[] = '#[ORM\\UniqueConstraint(name: "' . $uc['name'] . '", columns: [' . $cols . '])]';
                             }
-                            $attrs[] = '#[ORM\\Table(name: "' . $ucTable . '", uniqueConstraints: [' . implode(', ', $ucParts) . '])]';
+                            $attrs[] = '#[ORM\\Table(name: "' . $ucTable . '")]';
+                            array_push($attrs, ...$ucParts); // dans Table(), Doctrine 3 ignore uniqueConstraints
                             $inUc = false;
                             continue;
                         }

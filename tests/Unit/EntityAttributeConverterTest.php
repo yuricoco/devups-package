@@ -180,7 +180,7 @@ PHP;
         $converted = \EntityAttributeConverter::ensureOrmImport($converted);
 
         $this->assertStringContainsString(
-            '#[ORM\Table(name: "product_variant", uniqueConstraints: [new ORM\UniqueConstraint(name: "uq_product_variant_product_id_sku", columns: ["product_id", "sku"])])]',
+            '#[ORM\UniqueConstraint(name: "uq_product_variant_product_id_sku", columns: ["product_id", "sku"])]',
             $converted
         );
         $this->assertStringNotContainsString('@UniqueConstraint', $converted);

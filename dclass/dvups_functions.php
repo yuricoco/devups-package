@@ -70,7 +70,9 @@ function dv_lang_file_path(string $iso): ?string
 }
 
 function local() {
-    if ($lang = dv_valid_lang(Request::get('lang')))
+    // $_GET en plus de Request::get() : lang.php charge les traductions (via header.php)
+    // AVANT que le routeur ne remplisse Request::$uri_get_param
+    if ($lang = dv_valid_lang(Request::get('lang') ?: ($_GET['lang'] ?? null)))
         return $lang;
     if (isset($_SESSION[LANG]) && ($lang = dv_valid_lang($_SESSION[LANG])))
         return $lang;
