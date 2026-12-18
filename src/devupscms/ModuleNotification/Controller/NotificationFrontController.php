@@ -6,10 +6,12 @@ namespace devupscms\ModuleNotification\Controller;
 class NotificationFrontController extends \dclass\devups\Controller\FrontController
 {
 
+    /** Notifications du compte connecte. */
+    #[\Auth(authorized: 1)]
     #[\GET]
     public function index()
     {
-        $qb = \Notification::initQb()->with('notificationtype', ['_key']);
+        $qb = \Notification::initQb()->where('this.user_id', '=', (int)\Auth::$user_id)->with('notificationtype', ['_key']);
 
         return $qb->lazyloading(function (\dclass\devups\Datatable\Lazyloading $ll) {
             $ll->append('nbunread', \Notification::where("user_id", \Auth::$user_id)
@@ -54,13 +56,29 @@ class NotificationFrontController extends \dclass\devups\Controller\FrontControl
     }
 
     /**
+     * Marque sa propre notification comme lue. Seul `status` est accepte : le
+     * contenu, le lien et le destinataire sont poses par le serveur.
+     *
      * @return array
      */
     #[\Auth(authorized: 1)]
     #[\PUT(path: '/:id')]
     public function update($id)
     {
-        return parent::updateCore($id);
+        $notification = \Notification::where('this.user_id', '=', (int)\Auth::$user_id)
+            ->where('this.id', '=', (int)$id)->firstOrNull();
+        if (!$notification) {
+            http_response_code(403);
+            return ['success' => false, 'detail' => "Vous n'etes pas autorise a acceder a cette ressource"];
+        }
+        $status = \Request::raw()['notification']['status'] ?? null;
+        if (!is_numeric($status))
+            return ['success' => false, 'error' => ['status' => t('invalid value') . ' : status']];
+
+        // une valeur identique n'est pas une erreur
+        if ((int)$status !== (int)$notification->status)
+            \Notification::where('this.id', '=', (int)$id)->update(['this.status' => (int)$status]);
+        return ['success' => true, 'notification' => \Notification::find((int)$id)];
     }
 
     #[\GET(path: '/alert')]

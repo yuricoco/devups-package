@@ -80,15 +80,17 @@ class WebService extends Router
 
         // Protection par defaut : toute entite exposee dans $public_access est
         // restreinte sur toutes ses methodes, sauf celles de $publicMethods.
-        //
-        // Controle de propriete (optionnel) : declarer ici les colonnes qui
-        // designent le proprietaire d'une ligne, ex.
-        //     \dclass\devups\Controller\FrontController::setOwnerColumns([
-        //         'post' => 'user_id',
-        //     ]);
         foreach (array_keys($this->public_access) as $entity) {
             Auth::addRestriction($entity, self::$publicMethods[$entity] ?? []);
         }
+        // Chaque compte ne voit et ne modifie que ses lignes. Une entite de $public_access
+        // absente de cette liste n'est pas servie par le chemin generique (403) ; `false`
+        // declare une entite volontairement commune a tous ('country' => false).
+        \dclass\devups\Controller\FrontController::setOwnerColumns([
+            'user' => 'id',
+            'notification' => 'user_id',
+            'push_subscription' => 'user_id',
+        ]);
         $this->frontController = new \dclass\devups\Controller\FrontController();
 
         parent::__construct($route);
@@ -136,7 +138,8 @@ class WebService extends Router
         // $genericPathWriteBlockedEntities). Meme remarque : le `die` est
         // indispensable.
         if (
-            in_array($classname, self::$genericPathMoneyEntities, true)
+            !\dclass\devups\Controller\FrontController::servesGenericPath($classname)
+            || in_array($classname, self::$genericPathMoneyEntities, true)
             || (
                 in_array($classname, self::$genericPathWriteBlockedEntities, true)
                 && in_array(self::$path, self::$genericPathWriteActions, true)

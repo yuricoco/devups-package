@@ -52,7 +52,9 @@ class UserController extends Controller
         extract($_POST);
 
         $user = $this->form_fillingentity(new \User(), $user_form);
-
+        // is_activated est dans $dvguarded (cf. User::$dvguarded) : le formulaire
+        // d'administration, source de confiance, le pose directement en PHP.
+        $user->is_activated = !empty($user_form['is_activated']) ? 1 : 0;
 
         if ($this->error) {
             return array('success' => false,
@@ -74,6 +76,12 @@ class UserController extends Controller
         extract($_POST);
 
         $user = $this->form_fillingentity(new \User($id), $user_form);
+        // is_activated et resetpassword sont dans $dvguarded une fois le compte charge
+        // (cf. User::hydrateData()) : le formulaire d'administration, source de
+        // confiance, les pose directement en PHP - setResetpassword() ignore deja une
+        // valeur vide.
+        $user->is_activated = !empty($user_form['is_activated']) ? 1 : 0;
+        $user->setResetpassword($user_form['resetpassword'] ?? null);
 
         if ($this->error) {
             return array('success' => false,

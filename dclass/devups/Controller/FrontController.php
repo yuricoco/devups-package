@@ -70,7 +70,7 @@ class FrontController extends Controller
                     }
 
                     try {
-                        $id = $entity_item->__insert();
+                        $id = $this->persistOwned(fn() => $entity_item->__insert(), $classname, true);
                     } catch (Exception $e) {
                         return [
                             'success' => false,
@@ -104,7 +104,7 @@ class FrontController extends Controller
         }
 
         try {
-            $id = $entity->__insert();
+            $id = $this->persistOwned(fn() => $entity->__insert(), $classname, true);
         } catch (Exception $e) {
             return [
                 'success' => false,
@@ -146,9 +146,10 @@ class FrontController extends Controller
     }
 
     /**
-     * Colonne de propriete par entite, utilisee par updateCore(), deleteCore()
-     * et uploadCore() pour verifier que l'utilisateur authentifie (Auth::$user_id)
-     * est bien le proprietaire de la ligne visee.
+     * Colonne de propriete par entite : detailCore(), updateCore(), deleteCore() et
+     * uploadCore() refusent la ligne d'un autre compte que Auth::$user_id, et la
+     * liste generique ne renvoie que les siennes. Un controleur dedie part de
+     * ownedQuery() pour la meme regle.
      *
      * Vide par defaut : le framework ne connait aucune entite applicative.
      * Chaque projet declare les siennes, typiquement dans route/WebService.php :
@@ -156,10 +157,14 @@ class FrontController extends Controller
      *     FrontController::setOwnerColumns([
      *         'post' => 'user_id',
      *         'follow' => 'follower_id',
+     *         'user' => 'id', // la ligne est le compte lui-meme
+     *         'comment' => 'post.user_id', // relation directe : le proprietaire du post
      *     ]);
      *
-     * Une entite absente de cette table reste protegee par le jeton (toute
-     * ecriture exige une session) mais sans controle de propriete.
+     * Une entite absente de cette table n'est pas servie par le chemin generique
+     * (/api/{lazyloading|detail|create|update|delete|upload}/<entite>), cf.
+     * servesGenericPath(). `false` declare une entite volontairement commune a tous :
+     *         'country' => false,
      */
     private static $ownerColumn = [];
 
@@ -177,6 +182,34 @@ class FrontController extends Controller
     public static function getOwnerColumns(): array
     {
         return self::$ownerColumn;
+    }
+
+    /** Colonne du proprietaire, null si l'entite n'en a pas. */
+    private static function ownerColumn(string $classname): ?string
+    {
+        return self::$ownerColumn[$classname] ?? null ?: null;
+    }
+
+    /** Le chemin generique ne sert que les entites declarees dans setOwnerColumns(), `false` compris. */
+    public static function servesGenericPath(string $classname): bool
+    {
+        return array_key_exists($classname, self::$ownerColumn);
+    }
+
+    /**
+     * Requete limitee aux lignes du compte connecte ; sans session, aucune ligne.
+     * Se complete comme toute requete : ->with(...), ->where(...), ->lazyloading().
+     *
+     * @param string $class ex. \Drilling::class
+     * @throws \LogicException si l'entite n'a pas de proprietaire declare
+     */
+    public static function ownedQuery(string $class): \QueryBuilder
+    {
+        $column = self::ownerColumn(strtolower(\Model::shortClassName($class)))
+            ?? throw new \LogicException("setOwnerColumns() : proprietaire de $class non declare");
+
+        return $class::initQb()->where(
+            str_contains($column, '.') ? $column : 'this.' . $column, '=', Auth::$user_id ?: 0);
     }
 
     /**
@@ -197,19 +230,31 @@ class FrontController extends Controller
      */
     private function assertOwnership($id, $classname)
     {
-        if (Router::$admin_route || !isset(self::$ownerColumn[$classname]) || !$id) {
+        if (Router::$admin_route || !self::ownerColumn($classname) || !$id) {
             return;
         }
 
-        $column = self::$ownerColumn[$classname];
-        $newclass = self::$classMagic;
-
-        $owned = $newclass::where(['this.id' => $id, 'this.' . $column => Auth::$user_id])->count();
-
-        if (!$owned) {
+        if (!self::ownedQuery(self::$classMagic)->where('this.id', '=', $id)->count()) {
             http_response_code(403);
-            throw new Exception("Vous n'etes pas autorise a modifier cette ressource");
+            throw new Exception("Vous n'etes pas autorise a acceder a cette ressource");
         }
+    }
+
+    /**
+     * Ecrit puis verifie de nouveau le proprietaire : le corps peut contenir `user_id` ou
+     * `contract.id`. Une ligne qui n'appartient pas au compte est annulee. Pour ceder une
+     * ligne, ecrire un controleur dedie. Un compte ('user' => 'id') peut se creer sans session.
+     *
+     * @param callable $write renvoie l'id de la ligne ecrite
+     */
+    private function persistOwned(callable $write, string $classname, bool $create = false)
+    {
+        return \Model::transaction(function () use ($write, $classname, $create) {
+            $id = $write();
+            if (!$create || self::ownerColumn($classname) !== 'id')
+                $this->assertOwnership($id, $classname);
+            return $id;
+        });
     }
 
     /**
@@ -307,7 +352,10 @@ class FrontController extends Controller
         }
 
         try {
-            $entity->__update();
+            $this->persistOwned(function () use ($entity, $id) {
+                $entity->__update();
+                return $id;
+            }, $classname);
         } catch (Exception $e) {
             return [
                 'success' => false,
@@ -380,6 +428,14 @@ class FrontController extends Controller
 
         $classname = self::$entityname;
         $newclass = ucfirst($classname);
+
+        try {
+            // profil public : restrictForRequester() decide deja de ce qu'un autre compte voit
+            if (!method_exists($newclass, 'restrictToPublicProfile'))
+                $this->assertOwnership($id, $classname);
+        } catch (Exception $e) {
+            return ['success' => false, 'detail' => $e->getMessage()];
+        }
 
         if ($iso = Request::get('dlang'))
             return array('success' => true,
@@ -470,7 +526,10 @@ class FrontController extends Controller
         $newclass = self::$classMagic;
 
         // new paradigm to override the default method. usefull while doing lazylaoding api call's
-        $result = $newclass::lazyloading();
+        $result = !Router::$admin_route && self::ownerColumn(self::$entityname)
+            && !method_exists($newclass, 'restrictToPublicProfile')
+            ? self::ownedQuery($newclass)->handlesoftdelete()->lazyloading()
+            : $newclass::lazyloading();
         if (is_array($result) && isset($result['listEntity']) && is_iterable($result['listEntity'])) {
             foreach ($result['listEntity'] as $entity)
                 self::restrictForRequester($entity);
