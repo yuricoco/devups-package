@@ -433,7 +433,8 @@ class Controller
 
             //if ($key_form == $key) {
 
-            if ($setter == 'setNull' || in_array($attrib, $this->nopersist)) {
+            if ($setter == 'setNull' || in_array($attrib, $this->nopersist)
+                || self::targetsIdentifier($setter, $metadata, $object)) {
                 continue;
             }
 
@@ -531,6 +532,10 @@ class Controller
 
 
                 } else { */
+                if ($error = self::checkColumn($object, $metadata, $setter, $_ENTITY_FORM[$key_form])) {
+                    $this->error[$key] = $error;
+                    continue;
+                }
                 if (!method_exists($object, $currentfieldsetter)) {
                     if (in_array($key, $fieldNames))
                         $object->{$key} = $_ENTITY_FORM[$key];
@@ -544,11 +549,141 @@ class Controller
             }
         }
 
+        $this->validateEntity($object);
         return $object;
+    }
+
+    /** Regles propres a l'entite : validate() renvoie [champ => message], vide si tout va bien. */
+    private function validateEntity($object): void
+    {
+        if (method_exists($object, 'validate'))
+            $this->error += $object->validate() ?: [];
+    }
+
+    /**
+     * Controle une valeur recue d'apres l'attribut #[ORM\Column] vise par $setter, et la
+     * met au format de stockage. Actif seulement si l'entite declare $dvvalidate = true.
+     * Les regles metier restent dans le setter, appele ensuite avec la valeur normalisee.
+     *
+     * Vide ('' ou espaces) = null si la colonne l'accepte, sinon erreur. Colonnes
+     * traduites et types non listes : non controles.
+     *
+     * @param mixed $value modifiee sur place
+     * @return string|null message d'erreur
+     */
+    private static function checkColumn($object, $metadata, string $setter, &$value): ?string
+    {
+        if (!$object->dvvalidate)
+            return null;
+        $mapping = null;
+        foreach ($metadata->fieldMappings as $name => $candidate)
+            if (strcasecmp($setter, 'set' . $name) === 0)
+                $mapping = $candidate;
+        if (!$mapping || !in_array($mapping->type, ['string', 'text', 'integer', 'smallint', 'bigint', 'float', 'decimal', 'boolean', 'date', 'datetime'], true))
+            return null;
+
+        $about = fn() => ' : ' . t($mapping->fieldName);
+        if ($value !== null && !is_scalar($value))
+            return t('invalid value') . $about();
+        if (is_string($value))
+            $value = trim($value);
+        if ($value === null || $value === '') {
+            if ($mapping->type === 'boolean' && !$mapping->nullable) {
+                $value = 0; // case non cochee
+                return null;
+            }
+            $value = null;
+            return $mapping->nullable ? null : t('required value') . $about();
+        }
+
+        switch ($mapping->type) {
+            case 'string':
+            case 'text':
+                $value = (string)$value;
+                $length = $mapping->length ?? ($mapping->type === 'string' ? 255 : null);
+                return $length && mb_strlen($value) > $length ? t('value too long', ['max' => $length]) . $about() : null;
+            case 'boolean':
+                $value = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                $valid = $value !== null;
+                $value = (int)$value;
+                break;
+            case 'integer':
+            case 'smallint':
+            case 'bigint':
+                $limit = ['integer' => 2147483647, 'smallint' => 32767, 'bigint' => PHP_INT_MAX][$mapping->type];
+                $value = is_bool($value) ? false : filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => -$limit, 'max_range' => $limit]]);
+                $valid = $value !== false;
+                break;
+            case 'float':
+            case 'decimal':
+                $valid = is_numeric($value) && is_finite((float)$value);
+                if ($valid && $mapping->type === 'float')
+                    $value = (float)$value;
+                break;
+            default:
+                $date = self::parseDate((string)$value);
+                $valid = $date !== null;
+                $value = $date?->format($mapping->type === 'date' ? 'Y-m-d' : 'Y-m-d H:i:s');
+        }
+        return $valid ? null : t('invalid value') . $about();
+    }
+
+    /** Date ISO, heure facultative ; null si elle n'existe pas (2026-02-31). Le decalage horaire eventuel est refuse. */
+    private static function parseDate(string $value): ?\DateTimeImmutable
+    {
+        $value = str_replace('T', ' ', $value);
+        foreach (['!Y-m-d', '!Y-m-d H:i', '!Y-m-d H:i:s'] as $format) {
+            $date = \DateTimeImmutable::createFromFormat($format, $value);
+            if ($date && $date->format(substr($format, 1)) === $value)
+                return $date;
+        }
+        return null;
     }
 
 
     /**
+     * Vrai si $setter viserait l'identifiant de l'entite. L'id vient de l'URL,
+     * jamais du corps de la requete : sinon __update() ecrit une autre ligne que
+     * celle dont la propriete vient d'etre controlee. Seule exception : creer une
+     * entite dont la cle n'est pas generee par la base. Casse ignoree, comme pour
+     * un appel de methode PHP ("ID" et "x:id" menent aussi a setId()).
+     */
+    private static function targetsIdentifier($setter, $metadata, $object): bool
+    {
+        if (!$object->getId() && !$metadata->usesIdGenerator())
+            return false;
+        foreach ($metadata->identifier as $identifier)
+            if (strcasecmp($setter, 'set' . $identifier) === 0)
+                return true;
+        return false;
+    }
+
+    /**
+     * Attribut que le client n'ecrit jamais : dates gerees par devups et $dvguarded de
+     * l'entite. Le code PHP garde la main (setter, propriete, __update([...])).
+     */
+    private static function isGuarded($object, string $attribute): bool
+    {
+        $attribute = strtolower(trim($attribute));
+        return in_array($attribute, ['created_at', 'updated_at', 'deleted_at'], true)
+            || in_array($attribute, array_map('strtolower', $object->dvguarded), true);
+    }
+
+    /** Relation portee par l'entite, hors identifiant, dont la colonne accepte NULL. */
+    private static function isOptionalRelation($association, $metadata): bool
+    {
+        return !empty($association['joinColumns'])
+            && !in_array($association['fieldName'], $metadata->identifier, true)
+            && ($association['joinColumns'][0]->nullable ?? true);
+    }
+
+    /**
+     * Remplit $object depuis un corps JSON decode. Les relations ("project.id")
+     * sont posees avant les champs, quel que soit l'ordre des cles : un setter peut
+     * donc s'appuyer dessus. Une relation facultative recue a null ou '' est videe ;
+     * une cle absente ne change rien. Les dates systeme et les attributs de $dvguarded
+     * sont ignores.
+     *
      * @param $object
      * @param $jsonform
      * @param bool $deeper
@@ -558,6 +693,7 @@ class Controller
     public function hydrateWithJson($object, $jsonform, $deeper = false)
     {
 
+        $this->error = [];
         $this->entity = $object;
         global $em;
         $classlang = get_class($object);
@@ -578,7 +714,9 @@ class Controller
         $fieldNames = array_keys($metadata->fieldNames);
         $fieldNames = array_merge($fieldNames, $object->dvtranslated_columns);
 
-        foreach ($jsonform as $field => $value) {
+        $relations = array_filter((array)$jsonform, fn($key) => str_contains(explode(':', $key)[0], '.'), ARRAY_FILTER_USE_KEY);
+
+        foreach ($relations + (array)$jsonform as $field => $value) {
 
             $meta = explode(":", $field);
 
@@ -588,6 +726,12 @@ class Controller
                 $setter = "set" . ucfirst($meta[1]);
             } else
                 $setter = "set" . ucfirst($meta[0]);
+
+            if (self::targetsIdentifier($setter, $metadata, $object))
+                continue;
+            $path = explode('\\', $imbricate[0]);
+            if (self::isGuarded($object, isset($imbricate[1]) ? end($path) : ($meta[1] ?? $meta[0])))
+                continue;
 
             if (isset($imbricate[1])) {
 
@@ -610,7 +754,16 @@ class Controller
                 if (!class_exists(ucfirst($classtype)))
                     continue;
 
+                if (($value === null || $value === '') && self::isOptionalRelation($associationMappings[$entitname], $metadata)) {
+                    // relation vide, comme formWithPost() : __update() ecrit NULL
+                    $object->{$entitname} = new $classtype();
+                    $this->entity->dvserialised[$entitname . '_id'] = null;
+                    continue;
+                }
+
                 if (!is_numeric($value)) {
+                    if ($object->dvvalidate)
+                        $this->error[$field] = t($value === null || $value === '' ? 'required value' : 'invalid value') . ' : ' . t($entitname);
                     continue;
                 }
                 $reflect = new \ReflectionClass($classtype);
@@ -627,6 +780,10 @@ class Controller
                 } elseif ($error = call_user_func(array($this->entity, $currentfieldsetter), $value2->hydrate(false)))
                     $this->error[$field] = $error;
             } else {
+                if ($error = self::checkColumn($object, $metadata, $setter, $value)) {
+                    $this->error[$field] = $error;
+                    continue;
+                }
                 if (!method_exists($this->entity, $setter)) {
                     if (in_array($field, $fieldNames)) {
                         $this->entity->{$field} = $value;
@@ -645,6 +802,9 @@ class Controller
             }
         }
 
+        $this->validateEntity($this->entity);
+        if ($this->entity instanceof \Model)
+            $this->entity->applyResponseMapper(); // la reponse suit les valeurs recues
         return $this->entity;
     }
 
