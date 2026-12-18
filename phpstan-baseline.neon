@@ -763,7 +763,7 @@ parameters:
 			path: dclass/devups/Controller/Controller.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(Mixed \( String or Array \) \$jsondata optionnel\)\: Unexpected token "\(", expected variable at offset 402 on line 9$#'
+			message: '#^PHPDoc tag @param has invalid value \(Mixed \( String or Array \) \$jsondata optionnel\)\: Unexpected token "\(", expected variable at offset \d+ on line 9$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/devups/Controller/Controller.php
@@ -14239,7 +14239,7 @@ parameters:
 			path: dclass/generator/EntityAttributeConverter.php
 
 		-
-			message: '#^PHPDoc tag @Column has invalid value \(\(\.\.\.\),\)\: Unexpected token "\.\.\.", expected type at offset 907 on line 15$#'
+			message: '#^PHPDoc tag @Column has invalid value \(\(\.\.\.\),\)\: Unexpected token "\.\.\.", expected type at offset \d+ on line 15$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/generator/EntityAttributeConverter.php
@@ -14248,7 +14248,7 @@ parameters:
 			message: """
 				#^PHPDoc tag @ManyToOne has invalid value \\(\\(\\.\\.\\.\\), @ManyToOne\\(\\.\\.\\.\\), @JoinColumn\\(\\.\\.\\.\\)\\. Une annotation\r
 				Doctrine non reconnue est laissee telle quelle dans le docblock \\(jamais\r
-				supprimee silencieusement\\) \\- a convertir a la main si rencontree\\.\\)\\: Unexpected token "\\.\\.\\.", expected type at offset 932 on line 16$#
+				supprimee silencieusement\\) \\- a convertir a la main si rencontree\\.\\)\\: Unexpected token "\\.\\.\\.", expected type at offset \\d+ on line 16$#
 			"""
 			identifier: phpDoc.parseError
 			count: 1
@@ -17687,7 +17687,7 @@ parameters:
 			path: dclass/lib/Util.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "\\r\\n     ", expected variable at offset 24 on line 2$#'
+			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "(?:\\r)?\\n     ", expected variable at offset \d+ on line 2$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/lib/Util.php
@@ -19919,7 +19919,7 @@ parameters:
 			path: src/devups/ModuleAdmin/Entity/Dvups_admin.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "\\r\\n     ", expected variable at offset 24 on line 2$#'
+			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "(?:\\r)?\\n     ", expected variable at offset \d+ on line 2$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: src/devups/ModuleAdmin/Entity/Dvups_admin.php
