@@ -14248,7 +14248,7 @@ parameters:
 			message: '''
 				#^PHPDoc tag @ManyToOne has invalid value \(\(\.\.\.\), @ManyToOne\(\.\.\.\), @JoinColumn\(\.\.\.\)\. Une annotation
 				Doctrine non reconnue est laissee telle quelle dans le docblock \(jamais
-				supprimee silencieusement\) \- a convertir a la main si rencontree\.\)\: Unexpected token "\.\.\.", expected type at offset 932 on line 16$#
+				supprimee silencieusement\) \- a convertir a la main si rencontree\.\)\: Unexpected token "\.\.\.", expected type at offset 917 on line 16$#
 			'''
 			identifier: phpDoc.parseError
 			count: 1
