@@ -40,27 +40,20 @@ class UserFrontController extends \dclass\devups\Controller\FrontController
         ] + $this->detail(\Auth::$user_id);
     }
  
+    /** Un compte ne liste que lui-meme ; la liste complete est celle du back-office. */
+    #[\Auth(authorized: 1)]
     #[\GET]
     public function index()
     {
-
-        $qb = \User::initQb();
-
-        $term = \Request::get("term"); 
-        if ($term) {
-            $qb->where_str(" ( this.username LIKE '%$term%' OR this.firstname LIKE '%$term%' OR this.lastname  LIKE '%$term%' ) ");
-        } 
-
-        return $qb->where("this.username", "!=", '')
-            ->lazyloading();
+        return self::ownedQuery(\User::class)->lazyloading();
     }
  
     #[\Auth(authorized: 1)]
     #[\PUT(path: '/:id')]
     public function update($id)
     {
-        parent::updateCore($id);
-        return $this->me();
+        $result = parent::updateCore($id); // titulaire verifie : setOwnerColumns(), route/WebService.php
+        return $result['success'] ? $this->me() : $result;
     }
 
     #[\Auth(authorized: 1)]

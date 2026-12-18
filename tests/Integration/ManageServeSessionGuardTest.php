@@ -20,6 +20,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * tests/Support/scripts/trigger_manageserve_guard.php) avec ModuleConfig,
  * une classe sans aucun garde propre.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class ManageServeSessionGuardTest extends DatabaseTestCase
 {
     private function runTrigger(string $pathInfo, bool $withSession): string

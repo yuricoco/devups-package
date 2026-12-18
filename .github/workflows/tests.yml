@@ -34,7 +34,10 @@ jobs:
         with:
           php-version: ${{ matrix.php-version }}
           extensions: mbstring, pdo, pdo_mysql, gd, zip, intl
-          coverage: none
+          # ETAPE 8.2 (LOT 5) : pcov seulement sur la jambe 8.3 (comme
+          # phpstan ci-dessous) - mesurer la couverture sur les 3 versions
+          # PHP n'apporterait rien (meme code, meme tests), juste plus lent.
+          coverage: ${{ matrix.php-version == '8.3' && 'pcov' || 'none' }}
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
@@ -53,6 +56,26 @@ jobs:
           DB_USER: root
           DB_PASSWORD: ""
         run: composer test
+
+      # ETAPE 8.2 (LOT 5) : rapport de couverture - jamais exigee en
+      # dessous d'un seuil (voir TODO.md pour le chiffre actuel), juste
+      # produite et publiee de facon reproductible.
+      - name: Run test suite with coverage
+        if: matrix.php-version == '8.3'
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: devups_phpunit
+          DB_USER: root
+          DB_PASSWORD: ""
+        run: composer test:coverage
+
+      - name: Upload coverage report
+        if: matrix.php-version == '8.3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-html
+          path: coverage-html/
+          retention-days: 30
 
       # ETAPE E.5 (v7.1) : erreurs pre-existantes gelees dans
       # phpstan-baseline.neon (voir phpstan.neon.dist) - ce job echoue

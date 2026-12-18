@@ -326,7 +326,7 @@ class Model extends \dclass\devups\model\ModelSerializer
      */
     public function __dclone($update = [])
     {
-        $qb = new QueryBuilder($this);
+        $qb = new QueryBuilder(clone $this); // l'insertion pose le nouvel id sur l'objet : garder celui-ci
         return $qb->__dclone($update)->where("this.id", $this->getId())->exec(DBAL::$INSERT);
     }
 
@@ -338,7 +338,7 @@ class Model extends \dclass\devups\model\ModelSerializer
      * @param Mixed $case
      * @return boolean | \QueryBuilder
      */
-    public function __update($arrayvalues = null, $seton = null, $case = null, $defauljoin = true)
+    public function __update($arrayvalues = null, $seton = QueryBuilder::NO_ARG, $case = null, $defauljoin = true)
     {
         $this->updated_at = date(\DClass\lib\Util::dateformat);
 
@@ -372,7 +372,12 @@ class Model extends \dclass\devups\model\ModelSerializer
             return $dbal->updateDbal($this);
         } else {
             $qb = new QueryBuilder($this, false);
-//            if ($arrayvalues)
+            if (is_string($arrayvalues) && $seton !== QueryBuilder::NO_ARG && !is_array($case)) {
+                $arrayvalues = [$arrayvalues => $seton];
+                $seton = QueryBuilder::NO_ARG;
+            }
+            if (is_array($arrayvalues) && $arrayvalues && $qb->hasColumn('updated_at'))
+                $arrayvalues += ['updated_at' => $this->updated_at];
             // ETAPE 8.6 (v8.1) : entityIdentifier() (ModelTrait.php) remplace
             // $this->id - lit $metadata->identifier au lieu de supposer une
             // cle simple nommee "id", sans changer le comportement actuel
@@ -818,11 +823,11 @@ class Model extends \dclass\devups\model\ModelSerializer
      * @param Mixed $case id
      * @return \QueryBuilder
      */
-    public static function update($arrayvalues = null, $seton = null, $case = null, $defauljoin = true)
+    public static function update($arrayvalues = null, $seton = QueryBuilder::NO_ARG, $case = null, $defauljoin = true)
     {
         $reflection = new ReflectionClass(get_called_class());
         $entity = $reflection->newInstance();
-        if ($seton != null && is_array($arrayvalues) || $case != null && !is_array($case))
+        if ($seton !== QueryBuilder::NO_ARG && $seton !== null && is_array($arrayvalues) || $case != null && !is_array($case))
             $entity->setId($case);
 
         $qb = new QueryBuilder($entity);

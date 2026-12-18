@@ -1,0 +1,11 @@
+{
+    "name": "devups/bench-slim-app",
+    "description": "Micro-application Slim minimale, utilisee UNIQUEMENT comme point de comparaison pour le benchmark du Chantier v8.2 (LOT 7) - jamais publiee, jamais deployee.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.3",
+        "slim/slim": "^4.14",
+        "slim/psr7": "^1.7"
+    }
+}

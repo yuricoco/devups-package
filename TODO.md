@@ -5456,3 +5456,542 @@ directement sur `gh run watch` : les 3 jobs matriciels (PHP 8.3/8.4/8.5)
 passent au vert, `composer test` (428 tests locaux hors
 `proc_open`-hang Windows) et `composer phpstan` compris.
 
+## Chantier v8.2 (competitivite framework) - EN COURS
+
+Suite du Chantier v8.1 (ORM) : sept angles morts identifies par le dev,
+visant a rendre Devups "competitif" face a Symfony/Laravel/Slim pour des
+developpeurs externes. Branche `release/v8.0`, un commit (ou une petite
+serie) par lot, independants.
+
+### LOT 1 - Reproductibilite tests/CI - FAIT
+
+Verifie sur un clone **fraichement clone** de `release/v8.0` (pas le
+checkout de travail habituel) que `composer install && composer test`
+fonctionne sans configuration manuelle au-dela de `cp .env.example .env` :
+
+- `composer install` : propre, aucune erreur (genere `config/constante.php`
+  via le script `post-install-cmd` deja en place).
+- CI GitHub (`gh run list`) : verifiee verte sur le dernier push et la
+  derniere PR de `release/v8.0` (voir section CI ci-dessus, corrigee le
+  2026-12-11).
+- `composer test` (toutes suites, un seul processus PHPUnit) : **reproduit
+  le hang `proc_open` deja documente au Chantier v8.1** (section juste
+  au-dessus) - jamais verifie sur un clone neuf jusqu'ici, jamais
+  documente pour un contributeur externe, et jamais contournable sans
+  connaitre a l'avance la liste exacte des 15 classes en cause dans ce
+  fichier. Confirme : le processus `phpunit` et un sous-processus `php`
+  qu'il a lance (migration via `proc_open`) restent bloques l'un sur
+  l'autre indefiniment (observe via `Get-Process php`, tues manuellement).
+- **Corrige** : les 15 classes concernees (`LogHandlerTest`,
+  `ManageServeSessionGuardTest`, `CliMigrateFlagTest`,
+  `CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`,
+  `CmsOldImageTablesDropTest`, `GeneratorNamespaceEmissionTest`,
+  `ImageExtensionColumnMigrationTest`, `LangScanCommandTest`,
+  `LocationDropMigrationTest`, `MigrationRunnerTest`,
+  `OrphanActionsCleanupMigrationTest`, `TranslatedRowBilingualFormatTest`,
+  `TranslatedRowWithoutLangRowTest`, `TreeStatusUniqueConstraintsMigrationTest`)
+  balisees `#[Group('proc-open-hang')]` (attribut PHPUnit, aucun changement
+  de comportement) ; nouveau script `composer test:windows` (`phpunit
+  --exclude-group proc-open-hang`) ; note ajoutee au README (section
+  Tests). La CI (Ubuntu, non concernee) continue `composer test` sans
+  exclusion. Reverifie sur le clone neuf apres correction : 416 tests,
+  0 erreur (hors `CompositeKeyFixtureTest.php`, fixture locale **jamais
+  commitee** du Chantier v8.1 qui depend du module `devupstest/`
+  gitignore - absent par construction sur un vrai clone neuf, donc sans
+  rapport avec la reproductibilite reelle du depot).
+- Pas d'autre gap trouve : `.env.example` et `config/constante.example.php`
+  existent deja, le README documente deja l'installation et les 4 commandes
+  de test (`composer test[:unit|:integration|:e2e]`) avec le detail de la
+  base dediee - rien a ajouter cote doc "quickstart contributeur" au-dela
+  du caveat Windows ci-dessus.
+
+### LOT 2 - Portabilite SGBD - EVALUE, PAS IMPLEMENTE (trop volumineux pour ce chantier)
+
+Demande : etudier une abstraction SQLite (tests) / PostgreSQL au-dela de
+`pdo_mysql`, sans reecrire tout l'ORM Tchutte.
+
+**Surface codee en dur sur MySQL, mesuree avant tout engagement** :
+
+1. `config/Database.php` : DSN `'mysql:host=...'` en dur (connexion PDO
+   d'execution, partagee via `DBAL::pdo()`).
+2. `DBAL::getEntityManager()` (`dclass/devups/Tchutte/DBAL.php:174`) :
+   `'driver' => 'pdo_mysql'` en dur - utilise reellement (pas du code mort,
+   voir `config/dependanceInjection.php:67`) pour les metadonnees Doctrine
+   (`schema:update`, `install`), charset `utf8mb4` force "sinon Doctrine
+   cree toute nouvelle table en utf8mb3" (commentaire deja present).
+3. **`QueryBuilder`/`DBAL` (2177 + 1897 lignes) utilisent des fonctions SQL
+   MySQL-specifiques dans le chemin d'execution normal, pas seulement en
+   peripherie** :
+   - `GROUP_CONCAT(... SEPARATOR '')` (`QueryBuilder.php:120,1803`) : coeur
+     meme de l'hydratation **bilingue** (assemble les lignes `<table>_lang`
+     d'une entite traduite en une seule colonne) - touche potentiellement
+     TOUTE entite traduite (`Tree`, `Cmscontent`, `Status`...), pas un cas
+     marginal. SQLite a `group_concat()` mais une syntaxe de separateur
+     differente ; PostgreSQL a `string_agg()`, nom et signature differents.
+   - `DATE_FORMAT($column, '%d'|'%m'|'%Y'|'%Y-%m-%d'|'%H')`
+     (`QueryBuilder.php:795-827`, filtres de date du QueryBuilder) :
+     n'existe pas sous SQLite (`strftime()`) ni sous PostgreSQL
+     (`to_char()`) - syntaxe et nom totalement differents dans les 3
+     moteurs.
+   - DDL genere en dur avec `ENGINE=InnoDB`, `AUTO_INCREMENT`,
+     `CHARSET=utf8mb4` dans **3 endroits distincts** :
+     `MigrationRunner.php:79-85` (table `dvups_migration` elle-meme, donc
+     une table que l'app cree a l'installation sur TOUT moteur),
+     `dclass/generator/RequestGenerator.php:162-195` (SQL genere pour
+     chaque nouvelle entite) et `dclass/generator/builder.php:260`.
+4. `DB_dumper.php` (sauvegarde) et `RequestGenerator.php` (creation de la
+   base) passent par `mysqldump`/un DSN `mysql:` en dur - hors ORM, mais
+   meme dependance.
+
+**Conclusion (comme demande, documentee plutot que cachee)** : porter
+meme "SQLite seul pour les tests" demanderait de toucher le coeur du
+chemin d'hydratation bilingue (`GROUP_CONCAT`) et les filtres de date du
+`QueryBuilder` - exactement la partie de l'ORM que le Chantier v8.1 vient
+de stabiliser et de documenter comme "un seul chemin d'hydratation,
+nettement plus robuste". Introduire une seconde branche de dialecte SQL
+dans ce meme code, sans suite de tests d'integration qui tourne deja sur
+les deux moteurs pour la valider, est un risque de regression largement
+hors de proportion avec le gain ("tests plus rapides en local") pour ce
+chantier. Ce n'est PAS une extension additive comme le batching `with()`
+du Chantier v8.1 (option 3) : c'est une modification du comportement
+existant sur son chemin le plus utilise (toute entite traduite).
+
+**Recommandation** : ne pas ouvrir ce chantier maintenant. Si un besoin
+reel apparait (ex. CI plus rapide, deploiement chez un client sans
+MySQL), le decouper en sous-etapes separement livrables et testables :
+(a) `Database.php`/`getEntityManager()` lisant un `DB_DRIVER` au lieu du
+DSN en dur (mecanique, faible risque, gain nul seul) ; (b) une couche
+`Dialect` qui centralise `GROUP_CONCAT`/`DATE_FORMAT`/DDL (le vrai travail,
+a tester sur MySQL ET SQLite en parallele avant de merger) ; (c) qu'un
+chantier dedie, pas un lot parmi sept.
+
+### LOT 3 - Signaux de confiance open-source - FAIT
+
+Ajoute `SECURITY.md` (versions supportees, procedure de signalement reliee
+aux audits de securite deja menes - ETAPES B/H/K/L/S/U ci-dessus),
+`CONTRIBUTING.md` (mise en place de l'environnement, convention de commit
+et de test deja en vigueur, carte des zones du code), `CODE_OF_CONDUCT.md`
+(scope reduit a ce depot et son contact) et `LICENSE` (MIT - manquait alors
+que `composer.json` le declare deja). Contenu redige a partir du README et
+de ce fichier, pas un copier-coller generique.
+
+### LOT 4 - Qualite statique plafonnee (PHPStan) - EVALUE
+
+Point de depart corrige par rapport a la demande initiale : PHPStan est
+**deja au niveau 6** (pas 5) depuis le Chantier v8.0 LOT 7 ("decision
+rouverte, escalade au niveau 6" ci-dessus), avec baselinage en masse
+assume (6019 entrees, ~4150 jamais corrigees - dette gelee explicitement,
+pas cachee).
+
+**Mesure, meme methode que le LOT 7 du Chantier v8.0** (nouvelles erreurs
+par rapport a la baseline figee au niveau 6) :
+
+| Niveau | Nouvelles erreurs |
+|---|---|
+| 6 (actuel) | 0 (baseline) |
+| 7 | 635 |
+| 8 | 668 |
+
+**Recommandation** : ne pas escalader dans ce chantier. 635 (niveau 7) et
+668 (niveau 8) sont d'un ordre de grandeur comparable entre eux (contrairement
+au saut 99 -> 4150 mesure niveau 5 -> 6 au Chantier v8.0) - mais rebaseliner
+~650 erreurs supplementaires en masse, sans le triage ligne par ligne qui
+avait ete fait aux niveaux 2 a 5, reproduirait exactement le choix deja
+assume et documente comme un risque au niveau 6 ("le bruit noie un futur
+vrai signal"). Les niveaux 7/8 ajoutent surtout des exigences de type plus
+strictes sur les tableaux/generiques et les valeurs de retour implicites -
+meme famille de tension deja actee avec le typage dynamique du framework
+(ORM maison, proprietes magiques) que la decision du niveau 6. Dette
+geleee, documentee ici plutot que silencieuse ; a rouvrir seulement avec un
+budget de triage dedie (comme le niveau 6 l'a eu).
+
+### LOT 5 - Couverture de tests - FAIT
+
+Objectif : un chiffre reel et reproductible, pas un seuil impose.
+
+**pcov choisi plutot que Xdebug** : aucun binaire precompile pour Windows
+au-dela de PHP 8.2 sur `windows.php.net/downloads/pecl` (verifie - freine
+donc une mesure sur ce poste de dev), alors que
+`shivammathur/setup-php@v2` fournit `pcov` nativement sur Ubuntu pour
+chaque jambe de la matrice CI. Mesure produite en CI (jambe PHP 8.3
+seulement, meme pattern que le job `phpstan` existant) plutot que sur un
+poste local, sans toucher l'installation PHP globale d'un poste de dev.
+
+Ajoute : `composer test:coverage` (`phpunit --coverage-html=coverage-html
+--coverage-text --coverage-clover=coverage.clover`, les deux rapports
+gitignores) ; etape CI dediee qui l'execute et publie `coverage-html/` en
+artefact (30 jours de retention).
+
+**Chiffre mesure (CI, run `48770386031`, 2026-12-11, PHP 8.3 + pcov
+1.0.12, 521 tests - suite complete incluant la jambe `proc-open-hang`,
+executable sans probleme sous Linux)** :
+
+| Metrique | Couverture |
+|---|---|
+| Lignes | 3.63 % (592 / 16287) |
+| Methodes | 7.06 % (119 / 1686) |
+| Classes (100% de methodes couvertes) | 0.00 % (0 / 170) |
+
+Chiffre bas mais attendu et pas alarmant en soi : ce chantier (comme les
+precedents) teste par **comportement** (tests d'integration/e2e qui
+passent par le routeur, l'ORM, le formulaire reel) plutot que par
+couverture ligne a ligne systematique de chaque module fourni
+(`src/devupscms`, `src/devupsfront`...) - `dclass/` (le coeur) est
+nettement mieux couvert que la moyenne globale (visible module par module
+dans le rapport HTML, ex. `Dvups_action` 81%, `ReportingmodelForm` 98%,
+contre `Tree_item` 3% ou `Status` 3%, des entites peu testees
+directement). Pas de seuil fixe dans ce chantier - juste la mesure, a
+regenerer (`composer test:coverage` localement avec pcov/Xdebug installe,
+ou lire l'artefact `coverage-html` du prochain run CI) avant de decider
+si un seuil a un jour du sens.
+
+### LOT 6 - Audit securite HTTP/Auth - FAIT (2 corrige, le reste documente)
+
+Contrairement au Chantier v8.1 (ORM/Tchutte), cible ici la couche
+HTTP/Auth : injection SQL residuelle HORS ORM, CSRF, deserialisation,
+gestion de session. Meme format que l'audit ORM precedent : fichier/ligne,
+gravite, correctif propose ; corrige seulement le clair et a faible
+risque de regression, documente le reste.
+
+**Corrige** :
+
+1. **Fixation de session au login admin (CRITIQUE)**
+   (`src/devups/ModuleAdmin/Controller/Dvups_adminController.php`,
+   `connexionAction()` et `restartsessionAction()` via le cookie "remember
+   me") : ni l'un ni l'autre n'appelait `session_regenerate_id()` apres
+   authentification - le `PHPSESSID` pre-connexion restait valide et
+   devenait authentifie, le scenario classique de fixation de session
+   (cookie pose par un attaquant avant que la victime se connecte, par
+   exemple via un sous-domaine complice ou une reponse HTTP qu'il
+   controle). `session_regenerate_id(true)` ajoute aux deux endroits,
+   juste avant `$_SESSION[ADMIN] = serialize($admin)`. Test ajoute avant
+   le correctif (`tests/E2E/AdminSessionFixationTest.php`), echoue en
+   confirmant l'identite PHPSESSID avant/apres connexion, passe apres.
+2. **Cookie PHPSESSID sans HttpOnly/SameSite explicites (MOYENNE)**
+   (`header.php` ET `admin/header.php` - **deux bootstraps distincts**,
+   verifie que `admin/index.php`/`services.php` passent par le second,
+   pas par le premier) : `session_start()` appele sans aucun parametre,
+   contrairement a TOUS les autres cookies applicatifs (`ADMIN`,
+   "remember me") qui passent par `Util::setcookie()` et forcent deja
+   HttpOnly/SameSite=Lax/Secure-si-HTTPS (ETAPE K.3). PHPSESSID dependait
+   donc entierement des valeurs par defaut de php.ini de l'hebergeur -
+   beaucoup les laissent vides (HttpOnly absent : vol par XSS possible ;
+   SameSite absent : expose a des scenarios CSRF que Lax neutralise).
+   `session_set_cookie_params()` ajoute avant chaque `session_start()`
+   (meme politique que `Util::isHttps()`, duplique a la main - `Util`
+   n'est pas encore autoloadable a cet endroit, `vendor/autoload.php`
+   n'etant charge que par `config/dependanceInjection.php`, requis plus
+   bas dans les deux fichiers). Test ajoute avant le correctif
+   (`tests/E2E/SessionCookieHardeningTest.php`).
+
+Suite complete relancee apres les deux correctifs (`composer
+test:windows`) : 430 tests, aucune regression.
+
+**Documente, PAS corrige (trop risque ou trop gros pour ce lot)** :
+
+3. **Aucune protection CSRF reelle sur le back-office (ELEVEE, le
+   constat le plus important de cet audit)**. La seule chose qui porte
+   le nom "CSRF" dans tout le depot est la constante `CSRFTOKEN`
+   (`config/constante.example.php:73`, `= __project_id . '_csrf_token'`)
+   et son unique utilisation, `Dvups_adminController.php:149`
+   (`$_SESSION[CSRFTOKEN] = serialize($admin);`, juste apres la ligne
+   126 identique sous la cle `ADMIN`) : **ce n'est pas un jeton CSRF**,
+   c'est une deuxieme copie redondante des donnees admin stockee sous une
+   cle nommee par erreur - `grep -rn "CSRFTOKEN"` confirme qu'elle n'est
+   JAMAIS relue ni validee nulle part. Le routeur (`Router::runServe()`,
+   `dclass/devups/Http/Router.php:359`) et `admin/services.php` ne
+   verifient qu'une session active (`$_SESSION[ADMIN]`), jamais un jeton
+   par formulaire : un POST declenche depuis un site tiers, avec les
+   cookies de session envoyes automatiquement par le navigateur (SameSite
+   -Lax les bloque pour un POST cross-site simple, mais pas pour une
+   navigation top-level ou un lien/formulaire GET-vers-POST malveillant
+   suivant certains schemas), peut modifier une donnee comme un
+   utilisateur deja connecte le ferait. **Pas corrige ici** : un vrai
+   jeton CSRF "synchroniseur" (genere a l'affichage du formulaire,
+   verifie a la soumission) touche CHAQUE formulaire du back-office et
+   son middleware de garde - risque de regression bien au-dela d'un
+   "correctif clair et a faible risque" pour ce lot, exactement comme le
+   LOT 2 (portabilite SGBD) plus haut. A ouvrir en chantier dedie :
+   (a) generer le jeton a la connexion (le bon usage, cette fois, de la
+   constante `CSRFTOKEN` qui existe deja) ; (b) l'injecter dans chaque
+   `<form>` du back-office (templates Blade) ; (c) le verifier dans
+   `Request::Controller()` (point de passage commun deja identifie pour
+   `can()`, voir section Droits du README) pour toute methode
+   HTTP autre que GET ; (d) couvrir par un test e2e qui verifie le rejet
+   d'un POST sans jeton ou avec un jeton errone AVANT tout changement de
+   comportement reel.
+4. **`extract($_POST)` dans `connexionAction()` (FAIBLE, aujourd'hui sans
+   impact verifie)** (`Dvups_adminController.php:102`) : injecte TOUTES
+   les cles du corps POST comme variables locales - pattern generalement
+   dangereux (ecrasement de variable), mais verifie SANS IMPACT reel ici
+   : toutes les variables utilisees plus loin dans la meme fonction
+   (`$admin`, `$ipLimiter`, `$loginLimiter`) sont (re)affectees APRES
+   cet `extract()`, donc jamais ecrasees par lui ; seule `$remember_me`
+   (ligne 136, `isset($remember_me)`) est intentionnellement lue depuis
+   le POST par ce mecanisme (case a cocher "se souvenir de moi"), sans
+   consequence d'autorisation. Documente plutot que corrige : un
+   `$remember_me = $_POST['remember_me'] ?? null;` explicite serait plus
+   sur dans l'absolu (protege un futur refactor qui changerait l'ordre),
+   mais le remplacer ici sans un besoin reel aurait ete un changement
+   hors perimetre de cet audit (aucune faille demontree aujourd'hui).
+5. **CORS `Origin: null` reflete avec `Access-Control-Allow-Credentials:
+   true` (FAIBLE)** (`Router::runServe()`,
+   `dclass/devups/Http/Router.php:365-368`) :
+   `in_array($origin, $allowed_origins) || $origin == 'null'` autorise
+   explicitement l'origine litterale `"null"` (envoyee par les navigateurs
+   pour une requete depuis une sandbox `iframe`, un fichier local
+   `file://`, ou certaines redirections cross-origin) et repond alors
+   `Access-Control-Allow-Origin: *` cumule avec
+   `Access-Control-Allow-Credentials: true`. Risque limite en pratique
+   (la specification Fetch interdit aux navigateurs d'honorer des
+   credentials avec `ACAO: *`, cette combinaison est donc normalement
+   rejetee cote client par tout navigateur a jour), mais une
+   configuration CORS qui accepte explicitement `null` reste un signal
+   d'audit classique a corriger par hygiene : retirer la branche
+   `$origin == 'null'` plutot que la traiter comme une origine valide.
+   Pas corrige ici par prudence (cette route sert l'API front JWT reelle,
+   CORS mal resserre casserait un client legitime sans suite de tests
+   e2e qui couvre explicitement ce header) - a verifier avec le ou les
+   clients front reels avant de resserrer.
+6. **`unserialize($_SESSION[...])` sur `ADMIN`/`USER`/`USERLOCATION`
+   (TRES FAIBLE)** (`dvups_functions.php:168`, `UserCore.php:288`,
+   `Util.php:51`) : deserialisation d'objets PHP depuis la session -
+   pattern a risque (injection d'objet PHP) seulement si la source est
+   controlable par l'attaquant. Ici la source est le stockage de session
+   cote serveur, ecrit par l'application elle-meme avec des donnees
+   qu'elle a deja authentifiees (symetrique a `serialize()` plus haut
+   dans le meme fichier) - pas de chemin d'attaque identifie sans une
+   autre faille (fixation de session, deja corrigee ci-dessus ; ou
+   compromission du stockage de session lui-meme, hors perimetre d'un
+   audit applicatif). Note pour memoire plutot que correctif : si
+   `Model`/`Dvups_admin` ou une classe serialisee en session acquiert un
+   jour une methode magique `__wakeup()`/`__destruct()` avec un effet de
+   bord, revisiter ce point.
+
+**Hors perimetre, verifie sans trouvaille** : injection SQL hors ORM
+(`DvtranslateInspector.php` construit du SQL brut avec des noms de table
+interpoles, mais `class_exists($entityClass)` borne strictement
+`$entityClass` a une classe PHP reellement chargee avant toute
+interpolation - jamais une chaine arbitraire venant d'une requete HTTP ;
+seul appelant verifie : `Model.php:361`, interne, jamais expose) ; brute
+-force login (deja traite par le Chantier v7.1, ETAPE L - `RateLimiter`
+par compte ET par IP, verifie toujours actif) ; mot de passe en clair
+(deja `password_hash()`/`password_verify()` depuis l'ETAPE K).
+
+### LOT 7 - Benchmark public vs un concurrent - FAIT
+
+`benchmarks/` : generateur de charge sans dependance externe
+(`bench.php`, `curl_multi`), route de comparaison dediee
+(`route/App::benchHelloView()`, JSON pur, sans ORM ni Blade) et
+micro-application Slim isolee (`benchmarks/slim-app/`, jamais ajoutee
+aux dependances principales). Detail complet (methode, limites assumees,
+chiffres) dans `benchmarks/README.md` et `benchmarks/RESULTS.md`.
+
+**Resume** (`php -S`, 300 requetes, concurrence 5, 2026-12-11) :
+
+| Config | Devups | Slim | Ecart |
+|---|---|---|---|
+| Avec OPcache (chiffre a retenir) | 52.2 req/s (p50 95ms) | 216.7 req/s (p50 24ms) | Slim ~4,2x |
+| Sans OPcache | 6.0 req/s (p50 808ms) | 41.8 req/s (p50 117ms) | Slim ~7x |
+
+Trouvaille au passage : OPcache apporte ~8,7x a Devups contre ~5,2x a
+Slim - la compilation PHP repetee a chaque requete (sans OPcache) penalise
+disproportionnellement le plus gros classmap de Devups, ce qui gonfle
+artificiellement l'ecart par rapport a une configuration de production
+reelle (ou OPcache est la norme). Ecart residuel (~4,2x, avec OPcache)
+attendu et assume : Devups charge a chaque requete l'ensemble de ses
+modules/entites (routeur, ORM, droits, logs) meme pour une route qui n'en
+utilise aucun, cout d'etre un framework "batteries incluses" face a un
+micro-framework. Pistes pour aller plus loin (non faites ici, voir
+`benchmarks/README.md`) : comparer Symfony/Laravel (perimetre plus proche
+de Devups), mesurer une route qui touche reellement l'ORM, et rejouer sous
+PHP-FPM + nginx plutot que le serveur de developpement integre.
+
+## Desinscription de tuto_doc/ du depot (2026-12-18)
+
+`tuto_doc/` (4 tomes PDF + sources Markdown) retire du suivi git
+(`git rm -r --cached`, ajoute a `.gitignore`) : source de confusion pour
+les nouveaux developpeurs maintenant que la documentation officielle vit
+dans le depot separe `devups-docs` (site Docusaurus,
+https://devups.spacekola.com). Les fichiers restent presents en local
+(non supprimes du disque) car `docs-site/scripts/migrate-tuto.mjs` lit
+encore `tuto_doc/source/tome{1..4}.md` comme source pour generer
+`docs/reference/` dans docs-site - ce pipeline de sync devra etre adapte
+ou abandonne plus tard si `tuto_doc/` disparait completement. README.md
+mis a jour en consequence.
+
+`DEVUPS-REPORT.md` (racine de `backendv4`, jamais suivi par git) n'etait
+deja plus present sur le disque au moment de cette demande - rien a
+faire de ce cote.
+
+## Chantier fix-report-costbenchmark (propriete, validation, $responseMapper) - FAIT
+
+Integration dans devups de 31 corrections (D1-D31) trouvees pendant la
+migration d'un projet reel (costbenchmark, sur devups 8.0.1) vers devups
+8.0.2, decrites et patchees dans `DEVUPS-REPORT.md` (fichier non suivi par
+git, depose a la racine de `backendv4` par l'utilisateur). Base du patch :
+`release/v8.0`, commit `712c3fd` (= HEAD exact au demarrage de ce
+chantier - v8.0/v8.1/v8.2 deja dedans). Travail sur un worktree dedie
+(`fix-report-costbenchmark`), jamais sur le checkout principal.
+
+### Etapes suivies
+
+1. **Verification du depot** : `git status` propre (aucune modification
+   locale preexistante a signaler sur `config/dvups_configurations.php`,
+   `config/module_configurations.php`, `lang/en.php`, `lang/fr.php` ou
+   `src/requires.php`), `git log -3` confirme `712c3fd` en HEAD.
+2. **Extraction et application du patch** via le script fourni en
+   section 5 du rapport (adapte au chemin de ce worktree) : 36 fichiers
+   annonces, 36 fichiers extraits, `git apply --check` puis `git apply`
+   sans conflit (25 fichiers modifies, 11 nouveaux).
+3. **Relecture diff par diff** face a la section 3 (explication de chaque
+   correction D1-D31) : rien de faux ou de trop large trouve dans le patch
+   lui-meme.
+4. **Recherche des usages impactes ailleurs dans le framework** (etape
+   explicitement demandee par le rapport) :
+   - `route/WebService.php` (fourni par le patch) declare deja
+     `setOwnerColumns()` pour les trois entites de `$public_access`
+     (`user`, `notification`, `push_subscription`) : aucune entite de
+     l'exemple fourni ne tombe dans le nouveau refus par defaut (403) du
+     chemin generique.
+   - Aucun appel `where()` du framework (hors tests) ne passe un
+     operateur inconnu a la nouvelle forme a trois arguments :
+     `Lazyloading::filterswicher()` ne mappe que des operateurs fixes
+     (jamais une chaine venue du client), donc pas de nouvelle
+     `InvalidArgumentException` surprise cote client.
+   - Aucun `catch` sur « Empty parameters » dans le code applicatif (la
+     seule occurrence restante, hors patch, est dans la doc Tome I,
+     deja a jour sur le defaut historique corrige en 7.0).
+   - **Regression trouvee et corrigee** :
+     `src/devupsfront/ModuleUser/Controller/UserController.php`
+     (back-office admin, `createAction()`/`updateAction()`) remplissait
+     `\User` via `form_fillingentity()`, qui respecte desormais
+     `$dvguarded` (`User::$dvguarded` contient `is_activated`, et
+     `password`/`resetpassword`/`updatePassword` des qu'un compte existant
+     est charge) - l'ecran d'administration des comptes perdait
+     silencieusement la capacite d'activer/desactiver un compte et de
+     reinitialiser son mot de passe. Corrige en posant ces deux champs
+     directement en PHP apres `form_fillingentity()`, comme le prevoit
+     `$dvguarded` (« le code PHP garde la main »), exactement le meme
+     schema que le reste du framework (`$newuser->is_activated = 1;`
+     ailleurs dans `UserFrontController.php`).
+   - Doctrine 3 ignore silencieusement `uniqueConstraints` imbrique dans
+     `#[ORM\Table(...)]` (D13) : verifie qu'aucune autre entite du
+     framework (hors les trois deja corrigees par le patch - `Tree`,
+     `Tree_item`, `Status`) n'utilisait encore l'ancienne syntaxe.
+5. **Suite de tests complete** (`php vendor/bin/phpunit --exclude-group
+   proc-open-hang`, PHP 8.4.28, MariaDB 10.4.32 locale) : **542 tests,
+   1354 assertions, 0 echec** (2 incomplets par conception, sans rapport
+   avec ce patch) - correspond exactement aux chiffres annonces par le
+   rapport. Groupe `proc-open-hang` rejoue classe par classe (hors les
+   deux connues pour bloquer sous Windows, `ManageServeSessionGuardTest`
+   et `LogHandlerTest`, documentees comme telles independamment du
+   patch) : **84 tests, 0 echec**, y compris plusieurs classes que le
+   rapport n'avait pas verifiees individuellement
+   (`OrphanActionsCleanupMigrationTest`, `LocationDropMigrationTest`,
+   `ImageExtensionColumnMigrationTest`, `CmsOldImageTablesDropTest`,
+   `CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`).
+   `GeneratorNamespaceEmissionTest::testControllerGeneratorUsesResponseInsteadOfHandBuiltArrays`
+   confirme echouer **deja sans le patch** (verifie sur un worktree
+   detache a `712c3fd`), comme annonce - aucune regression introduite.
+6. **PHPStan** (`composer phpstan`, niveau 6 + baseline) : 91 erreurs la
+   premiere fois. Comparaison avec un worktree detache a `712c3fd`
+   (memes dependances) pour trier :
+   - 5 des « ignore.unmatched » existaient deja sur le commit non
+     patche (derive d'environnement entre la generation de la baseline
+     et la version de PHPStan installee - `symfony/var-dumper`
+     desormais installe, hors de propos ici, non touche) ;
+   - les ~9 autres « ignore.unmatched » viennent de bugs reellement
+     corriges par le patch (D6, D8, D9, D10, D11) - leurs anciens motifs
+     d'erreur baselines ne se produisent plus ;
+   - les ~70 nouvelles erreurs reelles retracent toutes a des motifs
+     deja largement baselines avant ce chantier : `Function t not found`
+     (77 occurrences deja dans la baseline, fonction connue comme non
+     vue par l'analyse statique), la pseudo-annotation historique
+     `@param type $x` (deja source d'un comportement similaire ailleurs
+     dans `QueryBuilder.php`/`DBAL.php`), et l'absence de type sur les
+     nouvelles methodes privees, dans le meme style non type que le
+     reste de ce code legacy (deja gele a ce niveau). Aucun bug reel
+     identifie parmi elles.
+   - Baseline regeneree (`--generate-baseline`) : seuls les fichiers
+     touches par le patch gagnent ou perdent des entrees (verifie par
+     diff) ; `composer phpstan` repasse au vert.
+7. **Documentation** (section 4 du rapport, items 1 a 6) mise a jour
+   dans `tuto_doc/source/` (sources ; `docs/reference/`, `docs/migration/`
+   et `docs-site/` sont GENERES depuis ces sources mais **docs-site a ete
+   deplace hors de ce depot** vers `devupsdev/docs-site` - commit
+   `4a406e0` - donc `npm run sync` ne peut pas etre lance depuis ce
+   worktree ; la synchronisation de ce depot separe reste a faire par
+   qui y travaille) :
+   - `tome2.md` §4.2 : encadre « non corrige » sur `whereIn()`/
+     `whereBetween()` corrige (deja parametres, contrairement a ce que
+     disait la doc) + nouvelle note sur la forme a trois arguments de
+     `where()` (exception sur operateur inconnu).
+   - `tome2.md` §4.5 : note « quelle lecture choisir » (`find()`/
+     `findOrNull()` vs `getRows()`, valeurs stockees sans passer par les
+     getters).
+   - `tome2.md` §4.8 : `this.` presente comme l'ecriture normale partout
+     (relations, pas seulement traduction).
+   - `tome2.md` §2.3/§2.4 : syntaxe `#[ORM\UniqueConstraint]` (D13) +
+     nouvelles proprietes `$dvvalidate`/`$dvguarded`/`$dvunloaded`.
+   - `tome2.md` §5.1 : exemple `dclone()` multi-lignes (`INSERT ... SELECT`).
+   - `tome2.md` §5.5 : `$responseMapper`, documente en detail.
+   - `tome3.md` §3.4 : `hydrateWithJson()` - identifiant ignore, relation
+     facultative videe par `null`, `$dvguarded`, `$dvvalidate`,
+     `validate()`.
+   - `tome3.md` §8.5 : refus par defaut (403) du chemin generique pour
+     une entite non declaree - **correction d'une decision de conception
+     documentee qui n'etait plus vraie** -, controle en lecture en plus
+     de l'ecriture, `ownedQuery()`, verification apres ecriture
+     (`persistOwned()`).
+   - `CHANGELOG.md` : section `[8.1.0]` finalisee (voir decision de
+     version ci-dessous), avec le correctif d'administration (etape 4)
+     et la decision sur le profil public.
+8. **Questions posees a l'utilisateur** (section 2 du rapport), tranchees
+   selon la recommandation proposee, confirmee par l'utilisateur :
+   - **Recherche de comptes** (`GET /api/user?term=...`, injection SQL +
+     fuite de la liste des comptes) : `term` retire, pas de route de
+     remplacement (aucun besoin exprime).
+   - **Numero de version** : **8.1.0** (pas 8.0.3) - plusieurs
+     changements cassent volontairement des usages existants (403 par
+     defaut, lecture restreinte au proprietaire, exception sur operateur
+     inconnu), ce n'est pas qu'un correctif.
+   - **Profil public** (`GET /api/user/:id`) : laisse tel quel (public,
+     vue reduite via `restrictToPublicProfile()`) - comportement du
+     framework, le choix plus restrictif de costbenchmark est propre a
+     cette application.
+
+### Points releves, hors du patch (section 2 du rapport, "a decider")
+
+Non traites dans ce chantier (listes dans le rapport comme "hors du
+patch, a decider", pas demandes explicitement) :
+
+- `symfony/var-dumper` manque en `require-dev` alors que `dv_dump()`
+  appelle `dump()` - `composer install --no-dev` plante. A ajouter en
+  dependance de production (`composer require symfony/var-dumper:^7.4`)
+  si `dv_dump()` doit rester utilisable en production ; **pas fait ici**
+  (pas sur dans le perimetre de ce chantier, impact sur
+  `composer.json`/`composer.lock` en dehors du patch).
+- Renvoi du code d'activation sans configuration FCM (push) : fait
+  echouer la requete alors que l'e-mail est deja parti - costbenchmark
+  entoure cet appel d'un `try/catch` journalise. Pas repris ici.
+- `DMail::init("mails.otp", 'fr')`/`mails.welcome` forcent le francais
+  au lieu de `$user->lang ?: __default_lang`. Pas repris ici.
+- `GROUP BY` : une quinzaine d'ecrans du back-office (CMS, arbres)
+  echouent sous MariaDB avec `ONLY_FULL_GROUP_BY` (erreur 1055) ; MySQL 8
+  non verifie. Pas investigue dans ce chantier.
+
+### Reste a faire (hors de ce worktree)
+
+- CI Linux avec MySQL 8 et le groupe `proc-open-hang` complet (dont
+  `ManageServeSessionGuardTest`/`LogHandlerTest`, qui bloquent sous
+  Windows independamment du patch) : a verifier en CI, pas faisable ici.
+- PHP 8.5 : non teste (pas disponible dans cet environnement).
+- Synchronisation de `devupsdev/docs-site` (depot separe) depuis les
+  sources `tuto_doc/` mises a jour ici : a faire (voir section
+  "Desinscription de tuto_doc/ du depot" plus haut - les fichiers restent
+  presents en local malgre le retrait du suivi git, justement pour cette
+  synchronisation).
+- `DEVUPS-REPORT.md` : deja absent du disque au moment de la decision
+  (supprime manuellement avant integration complete), rien a faire.
+

@@ -8,6 +8,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * php devups lang:scan : trouve les appels t('...') du code et complete
  * les fichiers lang/*.php avec les cles manquantes (valeur = la cle).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class LangScanCommandTest extends DatabaseTestCase
 {
     private ?string $probeFile = null;

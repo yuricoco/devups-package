@@ -407,6 +407,11 @@ class DBAL extends Database
      */
     private static array $identityCache = [];
 
+    public function hasColumn(string $column): bool
+    {
+        return in_array($column, $this->objectVar, true);
+    }
+
     /** Reinitialise le cache d'identite - utile entre deux tests d'un meme processus PHP. */
     public static function resetIdentityCache(): void
     {
@@ -434,11 +439,9 @@ class DBAL extends Database
      * cache d'identite pour CET objet - a appeler sur tout chemin
      * d'ecriture mono-ligne (updateDbal(), deleteDbal(), QueryBuilder::
      * update() avec $arrayvalues) pour qu'un find() ulterieur dans le MEME
-     * cycle ne retourne pas une version perimee. Limite connue : une
-     * ecriture en masse (QueryBuilder::update() sans $arrayvalues, un WHERE
-     * touchant plusieurs lignes) n'invalide que l'id de $this->object, pas
-     * les autres lignes reellement affectees - un identity map complet sur
-     * ecriture en masse serait un chantier a part entiere, non couvert ici.
+     * cycle ne retourne pas une version perimee. $bulk : ecriture par un
+     * WHERE quelconque, dont les ids ne sont pas connus ; toutes les
+     * entrees de la classe sont retirees.
      *
      * ETAPE 8.8 (v8.1) : passe par entityIdentifier() plutot que getId() -
      * une entite a cle composite (Project_member, voir
@@ -448,10 +451,17 @@ class DBAL extends Database
      * ModelTrait::find(), $useCache exclut $id tableau) : rien a invalider
      * dans ce cas, on sort tot.
      */
-    public static function invalidateIdentityCache($object): void
+    public static function invalidateIdentityCache($object, bool $bulk = false): void
     {
         if (!$object)
             return;
+
+        if ($bulk) {
+            foreach (array_keys(self::$identityCache) as $key)
+                if (str_starts_with($key, get_class($object) . ':'))
+                    unset(self::$identityCache[$key]);
+            return;
+        }
 
         $identifier = $object->entityIdentifier();
         if (count($identifier) !== 1)
@@ -1100,8 +1110,6 @@ class DBAL extends Database
         foreach ($this->objectVar as $var) {
             $parameterQuery[] = ' `' . $var . '`= :' . $var;
         }
-        if (count($parameterQuery) === 0)
-            throw new \Exception("Empty parameters");
 
         $sql = " UPDATE `" . $this->table . "` SET " . strtolower(implode(',', $parameterQuery)) . " WHERE 1 ";
 
@@ -1121,7 +1129,8 @@ class DBAL extends Database
 
         //            $query = $this->link->prepare($sql);
         //            $result = $query->execute($this->objectKeyValue);
-        $result = $this->executeDbal($sql, $this->objectKeyValue, self::$UPDATE);
+        // aucune colonne modifiee : rien a ecrire, ce n'est pas une erreur
+        $result = $parameterQuery ? $this->executeDbal($sql, $this->objectKeyValue, self::$UPDATE) : true;
 
         // implement translation if anabled in class
         if ($this->object->dvtranslate) {
@@ -1167,7 +1176,7 @@ class DBAL extends Database
             }
         }
 
-        $this->manyToManyDelete($this->objectValue[0], $_ENTITY_COLLECTION);
+        $this->manyToManyDelete($this->objectValue[0] ?? $object->getId(), $_ENTITY_COLLECTION);
 
         if (isset($this->objectCollection) && is_array($this->objectCollection) && !empty($this->objectCollection)) {
 
@@ -1421,6 +1430,39 @@ class DBAL extends Database
         return $preloaded;
     }
 
+    /** @var array<string,true> relations deja signalees par warnUnloadedRelations() */
+    private static $unloadedRelations = [];
+
+    /** Relations dont $responseMapper demande des colonnes et que la requete n'a pas chargees : elles sortiront a null. */
+    private function unloadedRelations($entity): array
+    {
+        $class = get_class($entity);
+        $unloaded = [];
+        foreach (property_exists($class, 'responseMapper') ? ($class::$responseMapper ?: []) : [] as $relation => $columns) {
+            if (!is_string($relation) || !is_array($columns) || $columns === ['id']
+                || method_exists($entity, 'val' . $relation)
+                || !property_exists($entity, $relation . '_id') || !$entity->{$relation . '_id'})
+                continue;
+            foreach ([...array_keys($this->_with), ...array_keys($this->_withBatched)] as $loaded)
+                if (preg_match('/^' . preg_quote($relation, '/') . '\b/', $loaded))
+                    continue 2;
+            $unloaded[] = $relation;
+        }
+        return $unloaded;
+    }
+
+    /** Developpement : signale une fois ces relations, quand l'entite est rendue en JSON (les lectures internes n'en ont pas besoin). */
+    public static function warnUnloadedRelations($entity): void
+    {
+        foreach ($entity->dvunloaded as $relation) {
+            $key = get_class($entity) . ".$relation";
+            if (isset(self::$unloadedRelations[$key]))
+                continue;
+            self::$unloadedRelations[$key] = true;
+            \Log::warning('responseMapper : ' . get_class($entity) . " demande $relation, ajouter ->with('$relation', [...]) a la requete");
+        }
+    }
+
     private function dbrow($flowBD, $global_config = [], $preloaded = [], $preloadedBatched = [])
     {
 
@@ -1499,6 +1541,10 @@ class DBAL extends Database
             $flowBD->dvserialised[$entity] = $valuedata;
         }
 
+        if (!__prod)
+            $flowBD->dvunloaded = $this->unloadedRelations($flowBD);
+        $flowBD->applyResponseMapper();
+
         $flowBD->dvold = clone $flowBD;
         //        foreach ($this->_with as $entity){
         //            $flowBD->{"$entity"}->hydrate($this->id_lang);
@@ -1524,7 +1570,7 @@ class DBAL extends Database
     protected function __findOneRow($sql, $values = [])
     {
 
-        if (empty($this->entity_link_list) and empty($this->objectCollection)) {
+        if (empty($this->entity_link_list) and empty($this->objectCollection) and empty($this->_withBatched)) {
 
             $flowBD = $this->executeDbal($sql, $values, self::$FETCHOBJECT);
             if (!$flowBD)
@@ -1536,6 +1582,7 @@ class DBAL extends Database
             }
 
             $flowBD->dvserialised = $flowBD->serialise();
+            $flowBD->applyResponseMapper();
             $flowBD->dvfetched = true;
             $flowBD->dvold = clone $flowBD;
             return $flowBD;

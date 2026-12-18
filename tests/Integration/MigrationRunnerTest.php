@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
  * tearDown() a la place (table de scratch + lignes dvups_migration de ce
  * test, jamais les vraies migrations de database/migration/).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class MigrationRunnerTest extends TestCase
 {
     private string $dir;

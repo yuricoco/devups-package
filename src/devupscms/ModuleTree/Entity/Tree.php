@@ -7,7 +7,8 @@ use Doctrine\ORM\Mapping as ORM;
 // user \dclass\devups\model\Model;
 
 #[ORM\Entity]
-#[ORM\Table(name: "tree", uniqueConstraints: [new ORM\UniqueConstraint(name: "uq_tree_name", columns: ["name"])])]
+#[ORM\Table(name: "tree")]
+#[ORM\UniqueConstraint(name: "uq_tree_name", columns: ["name"])]
 class Tree extends \Model implements \JsonSerializable
 {
 

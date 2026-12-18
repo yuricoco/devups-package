@@ -97,9 +97,21 @@ class App extends Router
      */
     public function helloView()
     {
- 
+
         g::render("hello", []);
     }
 
+    /**
+     * Chantier v8.2, LOT 7 (benchmark) : route de comparaison - meme forme
+     * de reponse que benchmarks/slim-app (JSON brut, aucune base de
+     * donnees, aucune session utilisee), pour isoler le cout du bootstrap
+     * Devups (header.php, routeur) de tout ce qui suit (ORM, Blade...).
+     * Jamais appelee ailleurs que par benchmarks/ - voir benchmarks/README.md.
+     */
+    public function benchHelloView(): void
+    {
+        header('Content-Type: application/json');
+        echo json_encode(['hello' => 'world']);
+    }
 
 }

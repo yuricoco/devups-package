@@ -79,6 +79,12 @@ class Dvups_adminController extends Controller
 
         if ($admin->getId() && $admin->verifyRememberToken($_COOKIE[ADMIN."_remember"])) {
 
+            // Chantier v8.2, LOT 6 : meme raison que connexionAction() -
+            // cette branche authentifie aussi la session (via le cookie
+            // "remember me"), donc tout aussi exposee a une fixation de
+            // session sans cette regeneration.
+            session_regenerate_id(true);
+
 //            Dvups_roleController::getNavigationAction($admin);
             $_SESSION[ADMIN] = serialize($admin);
             $newToken = $admin->issueRememberToken();
@@ -121,6 +127,15 @@ class Dvups_adminController extends Controller
 
         $ipLimiter->clear();
         $loginLimiter->clear();
+
+        // Chantier v8.2, LOT 6 (audit securite HTTP/Auth) : regenere
+        // l'identifiant de session AVANT de l'authentifier - sans cela, un
+        // PHPSESSID fixe par un attaquant avant la connexion (fixation de
+        // session) reste valide et devient authentifie a la place de la
+        // victime, sans jamais connaitre son mot de passe. true = detruit
+        // l'ancien fichier de session cote serveur (pas seulement un
+        // nouvel id qui pointerait sur les memes donnees).
+        session_regenerate_id(true);
 
 //        Dvups_roleController::getNavigationAction($admin);
         $_SESSION[ADMIN] = serialize($admin);

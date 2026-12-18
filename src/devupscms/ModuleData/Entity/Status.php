@@ -7,7 +7,8 @@ use Doctrine\ORM\Mapping as ORM;
 // user \dclass\devups\model\Model;
 
 #[ORM\Entity]
-#[ORM\Table(name: "status", uniqueConstraints: [new ORM\UniqueConstraint(name: "uq_status_entity_key", columns: ["entity", "_key"])])]
+#[ORM\Table(name: "status")]
+#[ORM\UniqueConstraint(name: "uq_status_entity_key", columns: ["entity", "_key"])]
 class Status extends \Model implements \JsonSerializable
 {
 

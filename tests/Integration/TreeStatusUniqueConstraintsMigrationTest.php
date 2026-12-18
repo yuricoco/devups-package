@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
  * principale (`devups_phpunit`), qui a deja ces index via les
  * annotations @UniqueConstraint (SchemaTool les cree au bootstrap).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class TreeStatusUniqueConstraintsMigrationTest extends TestCase
 {
     private const DB = 'devups_phpunit_unique_constraints';

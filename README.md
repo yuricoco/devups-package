@@ -210,9 +210,26 @@ une base dont le nom ne contient pas `test` ou `phpunit`. Pour surcharger les ac
 CI : `.github/workflows/tests.yml` exécute `composer test` sur PHP 8.3,
 8.4 et 8.5 avec un service MySQL, à chaque push/pull request.
 
+**Sous Windows**, `composer test` (toutes les suites dans un seul processus
+PHPUnit) peut **bloquer indéfiniment** : certains tests `tests/Integration/`
+lancent un sous-processus (`proc_open`, ex. `php devups migrate`) et ce
+sous-processus ne rend jamais la main sur cette plateforme - problème
+d'environnement Windows, sans rapport avec leur contenu, vérifié
+reproductible sur un clone neuf. Ces tests sont balisés
+`#[Group('proc-open-hang')]` ; utiliser `composer test:windows` (exclut ce
+groupe) pour un retour fiable en local sous Windows. La CI (Ubuntu) n'est
+pas concernée et continue d'exécuter `composer test` sans exclusion.
+
 La suite e2e ouvre chaque écran liste et chaque formulaire du back-office pour
 toutes les entités déclarées : les écrans connus comme cassés sont listés dans
 `tests/E2E/AdminScreensTest.php` (`KNOWN_BROKEN`) et signalés comme incomplets.
+
+**Couverture** : `composer test:coverage` (nécessite l'extension `pcov` ou
+`xdebug`) régénère `coverage-html/` et `coverage.clover` (non versionnés).
+Mesurée en CI (PHP 8.3 + pcov, publiée en artefact du job `tests`) : **3,6 %
+des lignes** (592/16287), 7,1 % des méthodes - voir `TODO.md` (Chantier
+v8.2, LOT 5) pour le détail par module et pourquoi ce chiffre n'est pas un
+seuil à atteindre.
 
 ## Droits
 
@@ -579,17 +596,11 @@ Logique dans `dclass/devups/Bench/BenchRunner.php`.
   Devups et des datacores, aucune classe PHP chargée) :
   `dclass/generator/OpenApiGenerator.php` et
   `dclass/generator/DocGuideGenerator.php`.
-- **Tutoriel complet (4 tomes, PDF)** : `tuto_doc/` - Tome I (le socle et
-  le démarrage), Tome II (les données), Tome III (l'interface), Tome IV
-  (les modules fournis, dont le chapitre "Les dettes connues du
-  framework"). Sources Markdown dans `tuto_doc/source/` ; pour
-  régénérer les PDF après une modification des sources :
-  ```bash
-  pip install weasyprint markdown
-  python tuto_doc/source/build.py
-  ```
-  (WeasyPrint dépend de GTK/Pango - sous Windows, installer le runtime
-  GTK3 si `import weasyprint` échoue avec "cannot load library
-  libgobject-2.0-0"). `build.py` écrit les 4 PDF directement dans
-  `tuto_doc/` (et des `.html` intermédiaires, non versionnés).
-- Site : https://devups.spacekola.com
+- **Documentation officielle** : site Docusaurus dédié, dépôt séparé
+  (`devups-docs`), publié sur https://devups.spacekola.com. C'est la
+  référence à jour (guide, API, versioning, benchmarks).
+- `tuto_doc/` (ancien tutoriel 4 tomes PDF) n'est plus versionné dans ce
+  dépôt depuis la migration vers le site de documentation - il reste
+  présent en local pour qui en a besoin (régénération via
+  `python tuto_doc/source/build.py`, dépendance WeasyPrint/GTK), mais
+  n'est plus la source de vérité.

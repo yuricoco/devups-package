@@ -349,6 +349,12 @@ parameters:
 			path: dclass/devups/Controller/Controller.php
 
 		-
+			message: '#^Function t not found\.$#'
+			identifier: function.notFound
+			count: 7
+			path: dclass/devups/Controller/Controller.php
+
+		-
 			message: '#^Method dclass\\devups\\Controller\\Controller\:\:addEventListener\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -386,6 +392,18 @@ parameters:
 
 		-
 			message: '#^Method dclass\\devups\\Controller\\Controller\:\:addEventListenerAfterCreate\(\) has parameter \$method with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:checkColumn\(\) has parameter \$metadata with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:checkColumn\(\) has parameter \$object with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Controller/Controller.php
@@ -489,6 +507,24 @@ parameters:
 		-
 			message: '#^Method dclass\\devups\\Controller\\Controller\:\:i\(\) should return \$this\(dclass\\devups\\Controller\\Controller\) but returns static\(dclass\\devups\\Controller\\Controller\)\.$#'
 			identifier: return.type
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:isGuarded\(\) has parameter \$object with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:isOptionalRelation\(\) has parameter \$association with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:isOptionalRelation\(\) has parameter \$metadata with no type specified\.$#'
+			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Controller/Controller.php
 
@@ -673,6 +709,30 @@ parameters:
 			path: dclass/devups/Controller/Controller.php
 
 		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:targetsIdentifier\(\) has parameter \$metadata with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:targetsIdentifier\(\) has parameter \$object with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:targetsIdentifier\(\) has parameter \$setter with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\Controller\:\:validateEntity\(\) has parameter \$object with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Controller/Controller.php
+
+		-
 			message: '#^Method dclass\\devups\\Controller\\Controller\:\:views\(\) has parameter \$entity with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
@@ -703,7 +763,7 @@ parameters:
 			path: dclass/devups/Controller/Controller.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(Mixed \( String or Array \) \$jsondata optionnel\)\: Unexpected token "\(", expected variable at offset 394 on line 9$#'
+			message: '#^PHPDoc tag @param has invalid value \(Mixed \( String or Array \) \$jsondata optionnel\)\: Unexpected token "\(", expected variable at offset \d+ on line 9$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/devups/Controller/Controller.php
@@ -1142,6 +1202,12 @@ parameters:
 
 		-
 			message: '#^Method dclass\\devups\\Controller\\FrontController\:\:ll\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/devups/Controller/FrontController.php
+
+		-
+			message: '#^Method dclass\\devups\\Controller\\FrontController\:\:persistOwned\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
 			path: dclass/devups/Controller/FrontController.php
@@ -2653,6 +2719,24 @@ parameters:
 			path: dclass/devups/Datatable/Lazyloading.php
 
 		-
+			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:applyFilters\(\) has parameter \$allowedColumns with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Datatable/Lazyloading.php
+
+		-
+			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:applyFilters\(\) has parameter \$getparam with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Datatable/Lazyloading.php
+
+		-
+			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:clientOrder\(\) has parameter \$order with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Datatable/Lazyloading.php
+
+		-
 			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:extractXJoin\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -2701,6 +2785,12 @@ parameters:
 			path: dclass/devups/Datatable/Lazyloading.php
 
 		-
+			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:headerColumns\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Datatable/Lazyloading.php
+
+		-
 			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:initlazyloading\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -2708,6 +2798,12 @@ parameters:
 
 		-
 			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:initlazyloading\(\) has parameter \$order with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Datatable/Lazyloading.php
+
+		-
+			message: '#^Method dclass\\devups\\Datatable\\Lazyloading\:\:isColumnName\(\) has parameter \$name with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Datatable/Lazyloading.php
@@ -2979,18 +3075,6 @@ parameters:
 		-
 			message: '#^Property dclass\\devups\\Datatable\\Lazyloading\:\:\$success has no type specified\.$#'
 			identifier: missingType.property
-			count: 1
-			path: dclass/devups/Datatable/Lazyloading.php
-
-		-
-			message: '#^Variable \$next might not be defined\.$#'
-			identifier: variable.undefined
-			count: 1
-			path: dclass/devups/Datatable/Lazyloading.php
-
-		-
-			message: '#^Variable \$per_page might not be defined\.$#'
-			identifier: variable.undefined
 			count: 1
 			path: dclass/devups/Datatable/Lazyloading.php
 
@@ -7033,6 +7117,12 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
+			message: '#^Cannot access static property \$responseMapper on class\-string\|false\.$#'
+			identifier: staticProperty.nonObject
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
 			message: '#^Default value of the parameter \#2 \$values \(array\) of method DBAL\:\:__findAll\(\) is incompatible with type type\.$#'
 			identifier: parameter.defaultValue
 			count: 1
@@ -7065,6 +7155,12 @@ parameters:
 		-
 			message: '#^Left side of && is always true\.$#'
 			identifier: booleanAnd.leftAlwaysTrue
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Left side of and is always false\.$#'
+			identifier: logicalAnd.leftAlwaysFalse
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
@@ -7705,7 +7801,19 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
-			message: '#^Method DBAL\:\:updateDbal\(\) should return stdClass but returns int\.$#'
+			message: '#^Method DBAL\:\:unloadedRelations\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:unloadedRelations\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Method DBAL\:\:updateDbal\(\) should return stdClass but returns int\|true\.$#'
 			identifier: return.type
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
@@ -7759,8 +7867,20 @@ parameters:
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
+			message: '#^Method DBAL\:\:warnUnloadedRelations\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
 			message: '#^Negated boolean expression is always false\.$#'
 			identifier: booleanNot.alwaysFalse
+			count: 1
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Negated boolean expression is always true\.$#'
+			identifier: booleanNot.alwaysTrue
 			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
@@ -7792,6 +7912,12 @@ parameters:
 			message: '#^Parameter \#2 \$array of function implode expects array, type given\.$#'
 			identifier: argument.type
 			count: 4
+			path: dclass/devups/Tchutte/DBAL.php
+
+		-
+			message: '#^Parameter \#2 \$haystack of function in_array expects array, type given\.$#'
+			identifier: argument.type
+			count: 1
 			path: dclass/devups/Tchutte/DBAL.php
 
 		-
@@ -8239,14 +8365,14 @@ parameters:
 			path: dclass/devups/Tchutte/DBALException.php
 
 		-
-			message: '#^Method dclass\\devups\\Tchutte\\DBALException\:\:fromThrowable\(\) has parameter \$param with no value type specified in iterable type array\.$#'
+			message: '#^Method dclass\\devups\\Tchutte\\DBALException\:\:describe\(\) has parameter \$param with no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBALException.php
 
 		-
-			message: '#^Negated boolean expression is always true\.$#'
-			identifier: booleanNot.alwaysTrue
+			message: '#^Method dclass\\devups\\Tchutte\\DBALException\:\:fromThrowable\(\) has parameter \$param with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
 			count: 1
 			path: dclass/devups/Tchutte/DBALException.php
 
@@ -8260,6 +8386,12 @@ parameters:
 			message: '#^Property dclass\\devups\\Tchutte\\DBALException\:\:\$sql has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
+			path: dclass/devups/Tchutte/DBALException.php
+
+		-
+			message: '#^Right side of && is always false\.$#'
+			identifier: booleanAnd.rightAlwaysFalse
+			count: 2
 			path: dclass/devups/Tchutte/DBALException.php
 
 		-
@@ -8353,12 +8485,6 @@ parameters:
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
-			message: '#^Access to offset 0 on an unknown class type\.$#'
-			identifier: class.notFound
-			count: 1
-			path: dclass/devups/Tchutte/QueryBuilder.php
-
-		-
 			message: '#^Access to property \$dvid_lang on an unknown class type\.$#'
 			identifier: class.notFound
 			count: 2
@@ -8401,6 +8527,12 @@ parameters:
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
+			message: '#^Default value of the parameter \#2 \$seton \(string\) of method QueryBuilder\:\:update\(\) is incompatible with type type\.$#'
+			identifier: parameter.defaultValue
+			count: 1
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
 			message: '#^Expression on left side of \?\? is not nullable\.$#'
 			identifier: nullCoalesce.expr
 			count: 1
@@ -8416,6 +8548,12 @@ parameters:
 			message: '#^If condition is always true\.$#'
 			identifier: if.alwaysTrue
 			count: 3
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
+			message: '#^Iterating over an object of an unknown class type\.$#'
+			identifier: class.notFound
+			count: 1
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
@@ -8438,6 +8576,18 @@ parameters:
 
 		-
 			message: '#^Method QueryBuilder\:\:__construct\(\) has parameter \$entity with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
+			message: '#^Method QueryBuilder\:\:__dclone\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
+			message: '#^Method QueryBuilder\:\:__dclone\(\) has parameter \$update with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
 			path: dclass/devups/Tchutte/QueryBuilder.php
@@ -9427,6 +9577,12 @@ parameters:
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
+			message: '#^Method QueryBuilder\:\:reselect\(\) has parameter \$column with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/Tchutte/QueryBuilder.php
+
+		-
 			message: '#^Method QueryBuilder\:\:row\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -9897,7 +10053,7 @@ parameters:
 		-
 			message: '#^Parameter \#2 \$array of function implode expects array, type given\.$#'
 			identifier: argument.type
-			count: 2
+			count: 1
 			path: dclass/devups/Tchutte/QueryBuilder.php
 
 		-
@@ -11293,6 +11449,36 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
+			message: '#^Method Model\:\:mapResponse\(\) has parameter \$mapper with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:mapResponse\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:mapResponseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:mapResponseValue\(\) has parameter \$columns with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:mapResponseValue\(\) has parameter \$value with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
 			message: '#^Method Model\:\:max\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -11349,6 +11535,12 @@ parameters:
 		-
 			message: '#^Method Model\:\:post\(\) has parameter \$default with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Method Model\:\:responseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
 			count: 1
 			path: dclass/devups/model/Model.php
 
@@ -11629,18 +11821,6 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
-			message: '#^Parameter \#1 \$update of method QueryBuilder\:\:__dclone\(\) expects bool, array given\.$#'
-			identifier: argument.type
-			count: 1
-			path: dclass/devups/model/Model.php
-
-		-
-			message: '#^Parameter \#1 \$update of method QueryBuilder\:\:__dclone\(\) expects bool, null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: dclass/devups/model/Model.php
-
-		-
 			message: '#^Parameter \#2 \$entityname of static method devupscms\\ModuleData\\Entity\\Status\:\:getStatus\(\) expects null, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -11672,6 +11852,12 @@ parameters:
 
 		-
 			message: '#^Property Model\:\:\$dvfetched has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Property Model\:\:\$dvguarded has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: dclass/devups/model/Model.php
@@ -11731,6 +11917,18 @@ parameters:
 			path: dclass/devups/model/Model.php
 
 		-
+			message: '#^Property Model\:\:\$dvunloaded has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Property Model\:\:\$dvvalidate has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
 			message: '#^Property Model\:\:\$jsonmodel has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
@@ -11745,6 +11943,12 @@ parameters:
 		-
 			message: '#^Property Model\:\:\$with has no type specified\.$#'
 			identifier: missingType.property
+			count: 1
+			path: dclass/devups/model/Model.php
+
+		-
+			message: '#^Static access to instance property Model\:\:\$responseMapper\.$#'
+			identifier: property.staticAccess
 			count: 1
 			path: dclass/devups/model/Model.php
 
@@ -12721,6 +12925,36 @@ parameters:
 			path: dclass/extends/Dv_langCore.php
 
 		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:mapResponse\(\) has parameter \$mapper with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:mapResponse\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:mapResponseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:mapResponseValue\(\) has parameter \$columns with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:mapResponseValue\(\) has parameter \$value with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:max\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -12759,6 +12993,12 @@ parameters:
 		-
 			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:parseLang\(\) has parameter \$str with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Method dclass\\devups\\Core\\Dv_langCore\:\:responseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
 			count: 1
 			path: dclass/extends/Dv_langCore.php
 
@@ -12985,12 +13225,6 @@ parameters:
 			path: dclass/extends/Dv_langCore.php
 
 		-
-			message: '#^Parameter \#1 \$update of method QueryBuilder\:\:__dclone\(\) expects bool, null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: dclass/extends/Dv_langCore.php
-
-		-
 			message: '#^Parameter \$id of method dclass\\devups\\Core\\Dv_langCore\:\:delete\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
@@ -13016,6 +13250,12 @@ parameters:
 
 		-
 			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$dvfetched has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$dvguarded has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: dclass/extends/Dv_langCore.php
@@ -13075,6 +13315,18 @@ parameters:
 			path: dclass/extends/Dv_langCore.php
 
 		-
+			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$dvunloaded has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$dvvalidate has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
 			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$keyvalues has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
@@ -13083,6 +13335,12 @@ parameters:
 		-
 			message: '#^Property dclass\\devups\\Core\\Dv_langCore\:\:\$with has no type specified\.$#'
 			identifier: missingType.property
+			count: 1
+			path: dclass/extends/Dv_langCore.php
+
+		-
+			message: '#^Static access to instance property dclass\\devups\\Core\\Dv_langCore\:\:\$responseMapper\.$#'
+			identifier: property.staticAccess
 			count: 1
 			path: dclass/extends/Dv_langCore.php
 
@@ -13981,7 +14239,7 @@ parameters:
 			path: dclass/generator/EntityAttributeConverter.php
 
 		-
-			message: '#^PHPDoc tag @Column has invalid value \(\(\.\.\.\),\)\: Unexpected token "\.\.\.", expected type at offset 893 on line 15$#'
+			message: '#^PHPDoc tag @Column has invalid value \(\(\.\.\.\),\)\: Unexpected token "\.\.\.", expected type at offset \d+ on line 15$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/generator/EntityAttributeConverter.php
@@ -17429,7 +17687,7 @@ parameters:
 			path: dclass/lib/Util.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "\\n     ", expected variable at offset 23 on line 2$#'
+			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "(?:\\r)?\\n     ", expected variable at offset \d+ on line 2$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: dclass/lib/Util.php
@@ -19661,7 +19919,7 @@ parameters:
 			path: src/devups/ModuleAdmin/Entity/Dvups_admin.php
 
 		-
-			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "\\n     ", expected variable at offset 23 on line 2$#'
+			message: '#^PHPDoc tag @param has invalid value \(mixed\)\: Unexpected token "(?:\\r)?\\n     ", expected variable at offset \d+ on line 2$#'
 			identifier: phpDoc.parseError
 			count: 1
 			path: src/devups/ModuleAdmin/Entity/Dvups_admin.php
@@ -23807,6 +24065,36 @@ parameters:
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
 		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:mapResponse\(\) has parameter \$mapper with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:mapResponse\(\) return type has no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:mapResponseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:mapResponseValue\(\) has parameter \$columns with no value type specified in iterable type array\.$#'
+			identifier: missingType.iterableValue
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:mapResponseValue\(\) has parameter \$value with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:max\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -23845,6 +24133,12 @@ parameters:
 		-
 			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:parseLang\(\) has parameter \$str with no type specified\.$#'
 			identifier: missingType.parameter
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Method devupscms\\ModuleData\\Entity\\Interval_group\:\:responseValue\(\) has no return type specified\.$#'
+			identifier: missingType.return
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
@@ -24071,12 +24365,6 @@ parameters:
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
 		-
-			message: '#^Parameter \#1 \$update of method QueryBuilder\:\:__dclone\(\) expects bool, null given\.$#'
-			identifier: argument.type
-			count: 2
-			path: src/devupscms/ModuleData/Entity/Interval_group.php
-
-		-
 			message: '#^Parameter \$id of method devupscms\\ModuleData\\Entity\\Interval_group\:\:delete\(\) has invalid type type\.$#'
 			identifier: class.notFound
 			count: 1
@@ -24102,6 +24390,12 @@ parameters:
 
 		-
 			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$dvfetched has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$dvguarded has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
@@ -24161,6 +24455,18 @@ parameters:
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
 		-
+			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$dvunloaded has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$dvvalidate has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
 			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$keyvalues has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
@@ -24169,6 +24475,12 @@ parameters:
 		-
 			message: '#^Property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$with has no type specified\.$#'
 			identifier: missingType.property
+			count: 1
+			path: src/devupscms/ModuleData/Entity/Interval_group.php
+
+		-
+			message: '#^Static access to instance property devupscms\\ModuleData\\Entity\\Interval_group\:\:\$responseMapper\.$#'
+			identifier: property.staticAccess
 			count: 1
 			path: src/devupscms/ModuleData/Entity/Interval_group.php
 
@@ -25193,6 +25505,12 @@ parameters:
 			path: src/devupscms/ModuleNotification/Controller/NotificationController.php
 
 		-
+			message: '#^Function t not found\.$#'
+			identifier: function.notFound
+			count: 1
+			path: src/devupscms/ModuleNotification/Controller/NotificationFrontController.php
+
+		-
 			message: '#^Method devupscms\\ModuleNotification\\Controller\\NotificationFrontController\:\:alert\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
@@ -25225,6 +25543,12 @@ parameters:
 		-
 			message: '#^Method devupscms\\ModuleNotification\\Controller\\NotificationFrontController\:\:update\(\) return type has no value type specified in iterable type array\.$#'
 			identifier: missingType.iterableValue
+			count: 1
+			path: src/devupscms/ModuleNotification/Controller/NotificationFrontController.php
+
+		-
+			message: '#^Parameter \#1 \$arrayvalues of method QueryBuilder\:\:update\(\) expects type\|null, array\<string, int\> given\.$#'
+			identifier: argument.type
 			count: 1
 			path: src/devupscms/ModuleNotification/Controller/NotificationFrontController.php
 
@@ -30684,6 +31008,12 @@ parameters:
 
 		-
 			message: '#^Property devupsfront\\ModuleUser\\Entity\\User\:\:\$currentid has no type specified\.$#'
+			identifier: missingType.property
+			count: 1
+			path: src/devupsfront/ModuleUser/Entity/User.php
+
+		-
+			message: '#^Property devupsfront\\ModuleUser\\Entity\\User\:\:\$dvguarded has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
 			path: src/devupsfront/ModuleUser/Entity/User.php

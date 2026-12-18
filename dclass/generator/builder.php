@@ -997,6 +997,8 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
                 echo "Aucune migration en attente.\n";
             else
                 echo count($result['ran']) . " migration(s) jouee(s).\n";
+            if ($result['failed'] || $result['refused_destructive'])
+                exit(1); // le job d'integration continue doit s'arreter en erreur
             break;
 
         case 'migrate:status':

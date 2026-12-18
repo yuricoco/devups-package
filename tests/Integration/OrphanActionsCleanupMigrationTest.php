@@ -14,6 +14,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  * correspondant sur l'application reelle ("Warning: Undefined array
  * key" dans Router.php).
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class OrphanActionsCleanupMigrationTest extends DatabaseTestCase
 {
     public function testRemovesOnlyTheOrphanEntitiesAndCascadesTheirPrivileges(): void

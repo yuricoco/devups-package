@@ -398,4 +398,8 @@ return array (
   'workers.queue' => 'File d\'attente',
   'workers.type' => 'Type',
   'you most specify destination (s)' => 'Vous devez indiquer une ou plusieurs destinations',
+  'database error' => 'Erreur de base de données : l\'opération n\'a pas abouti',
+  'invalid value' => 'Valeur invalide',
+  'required value' => 'Valeur obligatoire',
+  'value too long' => 'Texte trop long (:max caractères au plus)',
 );

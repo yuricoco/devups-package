@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
  * (ou ajoute) par une migration restait visible (ou absent) jusqu'a la
  * prochaine sauvegarde manuelle d'un role via l'ecran Roles.
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class CliRightsSyncRefreshesRoleMenuTest extends TestCase
 {
     public function testRightsSyncReportsHowManyRolesWereRefreshed(): void

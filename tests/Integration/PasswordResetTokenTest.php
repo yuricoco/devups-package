@@ -10,7 +10,7 @@ use Devups\Tests\Support\DatabaseTestCase;
  */
 final class PasswordResetTokenTest extends DatabaseTestCase
 {
-    private function makeUser(string $email = null): \User
+    private function makeUser(?string $email = null): \User
     {
         $id = \User::create([
             'username' => 'phpunit' . uniqid(),

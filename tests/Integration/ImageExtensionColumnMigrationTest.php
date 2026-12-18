@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
  * de dev reelle (sans elle, tout INSERT/UPDATE Doctrine sur ces deux
  * entites echoue : "Unknown column 'extensionnpm'").
  */
+#[\PHPUnit\Framework\Attributes\Group('proc-open-hang')]
 final class ImageExtensionColumnMigrationTest extends TestCase
 {
     private const DB = 'devups_phpunit_image_extension';

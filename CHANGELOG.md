@@ -2,6 +2,143 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/).
 
+## [8.1.0] - 2026-12-18 - propriété, validation et `$responseMapper` (rapport costbenchmark)
+
+Issu de corrections trouvées pendant la migration d'un projet réel
+(costbenchmark) sur devups : contrôle de propriété renforcé côté
+lecture et écriture, validation d'entité, `$responseMapper`, et plusieurs
+correctifs QueryBuilder/DBAL. Version mineure (et non un correctif) car
+plusieurs changements cassent volontairement des usages existants, listés
+ci-dessous. Détail complet dans `TODO.md`, section "Chantier fix-report-costbenchmark".
+
+### À faire avant la mise à jour
+
+- **Chemin générique `/api/...`** : une entité de `$public_access` absente
+  de `setOwnerColumns()` est refusée (403). Déclarer chacune dans
+  `route/WebService.php` ; `'country' => false` pour une entité commune à
+  tous.
+- `where()` avec un opérateur inconnu lève `InvalidArgumentException` au
+  lieu de comparer la colonne au texte de l'opérateur.
+- `hydrateWithJson()` ignore `created_at`, `updated_at`, `deleted_at` et
+  l'identifiant ; une relation facultative reçue à `null` ou `''` est vidée.
+- `__update()` sans colonne modifiée répond `true` au lieu de lever
+  « Empty parameters ».
+
+### Sécurité
+
+- **Identifiant dans le corps de la requête** (`id`, `ID`, `x:id`) : la
+  mise à jour visait une autre ligne que celle contrôlée par
+  `assertOwnership()`. La clé est ignorée, sauf à la création d'une entité
+  dont l'identifiant n'est pas généré par la base.
+- **`setOwnerColumns(['user' => 'id'])`** acceptait n'importe quelle ligne.
+- **Propriété en lecture** : `setOwnerColumns()` s'applique aussi à `detail`
+  et à la liste générique, et accepte une relation directe
+  (`'comment' => 'post.user_id'`). `ownedQuery()` pour les contrôleurs dédiés.
+- **Changer le propriétaire** : `createCore()` et `updateCore()` vérifient
+  la propriété après l'écriture et annulent si la ligne n'est plus au compte.
+- **Filtres de liste** : un filtre du client (`oreq`, ou la colonne du
+  propriétaire) ne sort plus de la condition posée par le contrôleur. Tri,
+  pagination, `dsum`, en-tête `Columns` : identifiants et nombres seulement.
+- **`$dvguarded`** : attributs et relations que `hydrateWithJson()` ignore.
+  `PUT /api/user/:id` n'accepte plus `is_activated`, `password` ni les jetons.
+- `GET /api/user` et `GET /api/notification` ne renvoient que les lignes du
+  compte ; `PUT /api/notification/:id` n'accepte que `status`.
+- **`GET /api/user?term=...`** plaçait `term` tel quel dans le SQL
+  (injection) et renvoyait la liste de tous les comptes. Le paramètre
+  `term` est retiré ; une application qui a besoin d'une recherche de
+  comptes doit écrire une route dédiée (valeur liée, colonnes publiques
+  seulement).
+- En production, une erreur SQL ne montre plus la requête au client.
+
+### Ajouts
+
+- **`public static $responseMapper = [...]`** sur une entité : clés
+  renvoyées en JSON, relations comprises ; `val<Attribut>()` pour une
+  valeur calculée. Sans mapping, aucun changement.
+- **`public $dvvalidate = true;`** : valeurs reçues contrôlées d'après
+  `#[ORM\Column]` avant le setter. Désactivé par défaut.
+- **`validate(): array`**, facultative : règles sur l'entité entière.
+
+### Corrections
+
+- `where()` deux fois sur la même colonne garde les deux valeurs.
+- `whereIn()`, `in()`, `notIn()` acceptent une liste vide.
+- `__update('col', 0)`, `''` ou `null` fonctionnent ; `__update([...])` tient
+  `updated_at` à jour.
+- `where(...)->update(['col' => v])` : plus de colonne ambiguë, et `find()`
+  relit les lignes après une écriture en masse.
+- `__dclone()` et `dclone()` fonctionnent, avec des valeurs liées.
+- `trashed()` renvoie les lignes supprimées ; `getRows('colonnes')` après
+  `where()` respecte les colonnes demandées.
+- `withBatched()` s'applique aussi à un résultat unique.
+- `hydrateWithJson()` pose les relations avant les champs et remet
+  `$this->error` à zéro.
+- Contraintes uniques : Doctrine 3 ignore celles de `#[ORM\Table]` ; elles
+  sont déclarées par `#[ORM\UniqueConstraint]` sur la classe.
+- `devups migrate` crée les tables en InnoDB et sort avec le code 1 si une
+  migration échoue ou est refusée.
+- `?lang=` est pris en compte par l'API.
+- Back-office (`UserController::createAction()`/`updateAction()`) :
+  `is_activated` et `resetpassword` sont dans `$dvguarded` (cf. ci-dessus) et
+  étaient donc silencieusement ignorés par le formulaire d'administration.
+  Posés directement en PHP après `form_fillingentity()`, comme le prévoit
+  `$dvguarded`.
+
+### Hors de ce patch, décidé avec l'utilisateur
+
+- `GET /api/user/:id` reste public, en vue réduite (`restrictToPublicProfile()`),
+  comme avant ce chantier : comportement du framework, propre à chaque
+  application de le fermer si besoin.
+
+## [8.0.2] - 2026-12-11 - audit hydratation ORM (Tchutte/DBAL)
+
+Issu du Chantier v8.1 (branche `release/v8.0`), déclenché par
+l'investigation d'un bug N+1. Détail complet dans `TODO.md`, section
+"Chantier v8.1 (audit hydratation Tchutte/DBAL)".
+
+### Performance et fiabilité (ORM)
+
+- Un seul chemin d'hydratation désormais : `orm()`/`djoin()`/
+  `__findOne()`/`inarray4()` (code mort, deux chemins qui divergeaient
+  silencieusement) supprimés - `Model::__show()` passe par
+  `__findOneRow()`/`dbrow()`, le même chemin que `find()`.
+- Connexion PDO partagée : retrait d'un `finally { $this->link = null; }`
+  illusoire qui cassait sa réutilisation sous appel imbriqué sans
+  jamais réellement fermer la connexion.
+- **Batching `with()`** : une seule requête `whereIn()` au lieu d'une
+  par ligne pour toute relation chargée en masse sur une collection -
+  mesure concrète : 100 lignes partageant une relation, 101 requêtes
+  avant, 2 après. `withBatched()` ajoutée en complément pour la forme
+  à callback (`with(..., function(){})`, qui reste du N+1 par choix de
+  conception tant qu'elle n'y est pas migrée).
+- Détecteur N+1 non bloquant (dev/test uniquement) : `DBAL::queryCount()`
+  + `Log::reportSuspiciousQueryCount()`.
+- Identifiant d'entité centralisé (`ModelTrait::entityIdentifier()`/
+  `getIdentifyKey()`), branché dans `find`/`update`/`delete`/`getId`/
+  `setId`/`Datatable` - fin des `.id` en dur.
+- Cache d'identité par cycle sur `find()` (toujours cloné, jamais la
+  référence partagée).
+- Support clé composite (readiness, zéro entité composite en
+  production aujourd'hui) : `getId()`/`setId()` généralisés,
+  `Datatable::getSingleRowRest()` composite-safe.
+- Nettoyage de code mort : `ModelTrait::__update()`,
+  `ModelSerializer::__update()` et `ModelSerializer::__delete()`
+  supprimés (masqués en permanence par leurs équivalents sur `Model`).
+
+### Corrections CI
+
+- `apidocs` anonyme : 403 au lieu d'un 302 inattendu ; écrans
+  `devupstest/` absents filtrés en CI.
+- `phpstan` : exclut `src/devupstest/` (module optionnel) de
+  l'analyse, baseline régénérée.
+- `require()` conditionnel du module `devupstest` au bootstrap.
+
+### Limite documentée, pas corrigée
+
+- `Datatable::addFilterParam()` suppose un id scalaire unique - casse
+  silencieusement sur une entité à clé composite (documenté dans le
+  docblock de la méthode).
+
 ## [8.0.1] - 2026-12-07 - corrections et outillage post-chantier
 
 ### Corrections
