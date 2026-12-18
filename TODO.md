@@ -5995,3 +5995,11 @@ patch, a decider", pas demandes explicitement) :
 - `DEVUPS-REPORT.md` : deja absent du disque au moment de la decision
   (supprime manuellement avant integration complete), rien a faire.
 
+
+## Note README.md desynchronise (2026-12-19)
+
+`README.md` affiche encore "Version actuelle : 8.0.1" alors que master
+est passe a v8.1.0 (tag + release GitHub + Packagist, voir section
+ci-dessus). Derive pre-existante (pas introduite par ce chantier) -
+a corriger dans une prochaine petite PR plutot que d'en ouvrir une
+seule pour cette ligne.
