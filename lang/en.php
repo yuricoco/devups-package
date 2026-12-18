@@ -398,4 +398,8 @@ return array (
   'workers.queue' => 'Queue',
   'workers.type' => 'Type',
   'you most specify destination (s)' => 'You must specify destination(s)',
+  'database error' => 'Database error: the operation did not complete',
+  'invalid value' => 'Invalid value',
+  'required value' => 'Required value',
+  'value too long' => 'Text too long (:max characters at most)',
 );

@@ -8,13 +8,20 @@ trait ModelTrait
     public $dvsoftdelete = false;
     public $dvinrelation = false;
     public $dvtranslate = false;
+    /** true : valeurs recues controlees d'apres #[ORM\Column], cf. Controller::checkColumn() */
+    public $dvvalidate = false;
+    /** attributs et relations (['status', 'user']) ignores par hydrateWithJson() : poses par le serveur seulement */
+    public $dvguarded = [];
     public $dvid_lang = false; // this attribute has an issue I've forgot the one but this note is just to remind me of that
     // in fact if the attribute is not setted the __get() method will throw a error: attribute not found! why Have i commented it?
     public $dvtranslated_columns = [];
     public $dvpersistence = [];
     public $dvserialised = [];
     protected $with = [];
-    private static $dvkeys = ["dv_collection", "with", "dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns",];
+    private static $dvkeys = ["dv_collection", "with", "dvserialised", "dvpersistence", "dvold", "dvid_lang", "dvfetched", "dvinrelation", "dvsoftdelete", "dvtranslate", "dvtranslated_columns", "dvvalidate", "dvguarded", "dvunloaded",];
+
+    /** relations de $responseMapper que la requete n'a pas chargees, cf. DBAL::unloadedRelations() */
+    public $dvunloaded = [];
 
     public $dv_collection = [];
 
@@ -26,6 +33,7 @@ trait ModelTrait
     #[\ReturnTypeWillChange]
     public function jsonSerialize()
     {
+        DBAL::warnUnloadedRelations($this);
         //        $data = get_object_vars($this);
         $data = [];
         //        foreach ($this as $key => $value) {
@@ -40,6 +48,75 @@ trait ModelTrait
         }
 
         return $data + $this->dvserialised;
+    }
+
+    /**
+     * Construit `dvserialised` d'apres le mapping declare par l'entite. Sans mapping
+     * (non declare ou vide), rien ne change.
+     *
+     *     class Contract extends \Model {
+     *         public static $responseMapper = [
+     *             'id', 'field', 'nbwells',           // colonne, ou valeur ajoutee par addColumn()
+     *             'country_id',                       // cle etrangere
+     *             'country' => ['id', 'name'],        // relation : charger avec with('country', ['name'])
+     *         ];
+     *         public function valField() { ... }      // facultatif : valeur calculee
+     *     }
+     *
+     * Chaque cle du mapping est rendue, meme a null. La requete SQL n'est pas modifiee.
+     * Appele a l'hydratation : poser le mapping avant de lire, et garder val<Attribut>()
+     * sans requete. A declarer dans chaque entite : place dans Model, un seul tableau
+     * serait partage par toutes.
+     */
+    public function applyResponseMapper(): void
+    {
+        $mapper = property_exists(static::class, 'responseMapper') ? static::$responseMapper : null;
+        if (!$mapper)
+            return;
+        $this->dvserialised = $this->mapResponse($mapper);
+        $this->with = []; // les relations demandees sont deja dans dvserialised
+    }
+
+    /** @return array les cles de $mapper, dans leur ordre ; cf. applyResponseMapper() */
+    public function mapResponse(array $mapper): array
+    {
+        $data = [];
+        foreach ($mapper as $key => $value) {
+            [$name, $columns] = is_int($key) ? [$value, null] : [$key, $value];
+            $data[$name] = self::mapResponseValue($this->responseValue($name), $columns);
+        }
+        return $data;
+    }
+
+    /** val<Attribut>() si elle existe, sinon la valeur de la base ; null si l'attribut n'existe pas. */
+    private function responseValue(string $name)
+    {
+        if (method_exists($this, 'val' . $name))
+            return $this->{'val' . $name}();
+        if (str_ends_with($name, '_id')) {
+            $key = substr($name, 0, -3);
+            $relation = property_exists($this, $key) ? $this->{$key} : null;
+            if (is_object($relation) && method_exists($relation, 'getId'))
+                return $relation->getId();
+        }
+        return property_exists($this, $name) ? $this->{$name} : null; // __get() leve une exception
+    }
+
+    private static function mapResponseValue($value, ?array $columns)
+    {
+        if ($value instanceof \DateTimeInterface)
+            return $value->format('Y-m-d H:i:s');
+        if ($value instanceof \Model) {
+            if (!$value->getId())
+                return null;
+            if ($columns !== null)
+                return $value->mapResponse($columns);
+            $value->applyResponseMapper();
+            return $value->jsonSerialize();
+        }
+        if (is_array($value) && $columns !== null)
+            return array_map(fn($item) => self::mapResponseValue($item, $columns), $value);
+        return $value;
     }
 
     public function serialise(){
@@ -790,7 +867,6 @@ trait ModelTrait
             $sort = $qb->getTable() . "." . $sort;
 
         return $qb->select()
-            ->handlesoftdelete()
             ->orderBy($sort . " " . $order)->trashed();
     }
 

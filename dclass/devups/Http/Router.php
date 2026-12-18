@@ -51,7 +51,9 @@ class Router // extends Request
 
         unset($_GET['url']);
         //Request::$uri_get_param = $_GET;
-        Request::$uri_get_param['lang'] = self::$lang;
+        // un ?lang= valide (envoye par le front a chaque appel API) l'emporte sur la
+        // langue par defaut : l'ecraser faisait repondre l'API toujours en __lang
+        Request::$uri_get_param['lang'] = dv_valid_lang(Request::$uri_get_param['lang'] ?? null) ?? self::$lang;
         /* Request::$uri_get_param['path'] = self::$path;*/
         Request::$uri_post_param = $_POST;
 

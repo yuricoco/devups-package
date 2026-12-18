@@ -29,7 +29,7 @@ abstract class HttpTestCase extends TestCase
     /**
      * @return array{status:int, body:string, headers:array, location:?string}
      */
-    protected function request(string $method, string $path, array $data = null, array $headers = [], bool $json = false): array
+    protected function request(string $method, string $path, ?array $data = null, array $headers = [], bool $json = false): array
     {
         $ch = curl_init(HttpServer::baseUrl() . '/' . ltrim($path, '/'));
         curl_setopt_array($ch, [

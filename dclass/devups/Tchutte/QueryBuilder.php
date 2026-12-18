@@ -306,24 +306,28 @@ class QueryBuilder extends \DBAL
      * @param bool $update
      * @return $this
      */
+    /**
+     * Copie en SQL : INSERT ... SELECT, sans l'id. $update remplace des valeurs
+     * (['name' => 'Copie']) ; created_at repart de maintenant, updated_at et
+     * deleted_at sont vides. Les relations "plusieurs" et les traductions (_lang)
+     * ne sont pas copiees.
+     */
     public function __dclone($update = false)
     {
-        unset($this->objectVar[0]);
-        $col = "`" . strtolower(implode('`,`', $this->objectVar)) . "`";
-        $objectVar = explode(",", $col);
-        if ($update)
-            foreach ($objectVar as $i => $var) {
-                foreach ($update as $key => $value) {
-                    if ($var == "`" . $key . "`") {
-                        $objectVar[$i] = "'" . $value . "'";
-                        unset($update[$key]);
-                    }
-                }
-                //                if(count($update))
-                //                    break;
-            }
-
-        $this->query = " insert into " . $this->_from . " (" . $col . ") select " . strtolower(implode(' ,', $objectVar)) . " from {$this->_from} ";
+        $update = ($update ?: []) + ['created_at' => date(\DClass\lib\Util::dateformat), 'updated_at' => null, 'deleted_at' => null];
+        $columns = $select = [];
+        foreach ($this->objectVar as $column) {
+            if ($column === 'id')
+                continue;
+            $columns[] = "`$column`";
+            if (array_key_exists($column, $update)) {
+                $select[] = ":clone_$column";
+                $this->parameters["clone_$column"] = $update[$column];
+            } else
+                $select[] = "`$column`";
+        }
+        $this->query = " INSERT INTO {$this->_from} (" . implode(', ', $columns) . ') SELECT ' . implode(', ', $select)
+            . " FROM {$this->_from} WHERE 1 ";
         return $this;
     }
 
@@ -335,15 +339,7 @@ class QueryBuilder extends \DBAL
             $query .= " {$this->_where} ";
 
         if ($this->softdelete) {
-            if ($this->dvtrashed) {
-                if ($this->hasrelation)
-                    $query .= ' AND ' . $this->table . '.deleted_at IS NOT NULL ';
-                else
-                    $query .= ' AND deleted_at IS NOT NULL ';
-            } //elseif ($this->hasrelation)
-            $query .= ' AND ' . $this->table . '.deleted_at IS NULL ';
-            //            else
-            //                $query .= ' AND deleted_at IS NULL ';
+            $query .= ' AND ' . $this->table . '.deleted_at IS ' . ($this->dvtrashed ? 'NOT NULL ' : 'NULL ');
         }
 
         if (!$aggregation) {
@@ -378,7 +374,9 @@ class QueryBuilder extends \DBAL
             $this->_where = " AND id = " . $this->instanceid;
         }
 
-        return $this->sequensization()->exec();
+        $result = $this->sequensization()->exec();
+        self::invalidateIdentityCache($this->object, true);
+        return $result;
     }
 
     /**
@@ -441,7 +439,7 @@ class QueryBuilder extends \DBAL
      * @param type $case
      * @return boolean
      */
-    public function update($arrayvalues = null, $seton = null, $case = null)
+    public function update($arrayvalues = null, $seton = self::NO_ARG, $case = null)
     {
 
         $this->columns = null;
@@ -455,12 +453,8 @@ class QueryBuilder extends \DBAL
                 dv_dump($this->set($arrayvalues, $seton, $case)->sequensization()->getSqlQuery());
 
             $result = $this->set($arrayvalues, $seton, $case)->sequensization()->exec();
-            // ETAPE 8.7 (v8.1) : invalide le cache d'identite (belongto())
-            // pour cet objet - voir DBAL::invalidateIdentityCache(). Ne
-            // couvre que ce chemin mono-ligne (Model::__update($arrayvalues)
-            // via whereId($this->entityIdentifier())), pas une mise a jour
-            // en masse sur un WHERE arbitraire.
-            self::invalidateIdentityCache($this->object);
+            // le WHERE peut toucher plusieurs lignes : find() doit les relire
+            self::invalidateIdentityCache($this->object, true);
             return $result;
         }
         if (self::$debug)
@@ -469,8 +463,11 @@ class QueryBuilder extends \DBAL
         return $this->sequensization()->exec();
     }
 
-    public function set($arrayvalues, $seton = null, $case = null)
+    public function set($arrayvalues, $seton = self::NO_ARG, $case = null)
     {
+        // set('colonne', valeur) : 0, '' et null sont des valeurs
+        if (is_string($arrayvalues) && $seton !== self::NO_ARG && !is_array($case))
+            $arrayvalues = [$arrayvalues => $seton];
 
         $this->_set = " SET ";
 
@@ -496,19 +493,7 @@ class QueryBuilder extends \DBAL
 
             $whens = implode("', '", $whens);
             $this->endquery = " AND `" . $arrayvalues . "`  IN('" . $whens . "'); ";
-        } // update one column on one row
-        else
-            if ($arrayvalues && $seton != null) {
-            //elseif (true) {
-            $this->parameters[$arrayvalues] = $seton;
-            $this->_set .= " $arrayvalues = :$arrayvalues ";
-            /*if (($this->identifier) > 1) {
-
-                $this->endquery = " AND " . $this->table . ".id = " . $this->instanceid;
-            }else
-                $this->endquery = " AND " . $this->table . ".id = " . $this->instanceid;*/
-        } // update multiple column on one row
-        else {
+        } else {
             $arrayset = [];
 
             if ($this->object->dvtranslate) {
@@ -571,6 +556,10 @@ class QueryBuilder extends \DBAL
                 $keymap = explode(".", $key);
                 $attrib = str_replace('.', '_', $key);
 
+                // relations jointes : une colonne seule est celle de l'entite
+                if ($this->_join && count($keymap) == 1)
+                    array_unshift($keymap, 'this');
+
                 $dot = "`";
                 if (count($keymap) == 2)
                     $dot = "";
@@ -585,9 +574,12 @@ class QueryBuilder extends \DBAL
                         $arrayset[] = $dot . implode('.`', $keymap) . "` = (" . $value->getSqlQuery()['query'] . ")";
                     } else {
                         $this->parameters[strtolower(Model::shortClassName($value)) . "_id"] = $value->getId();
-                        $arrayset[] = strtolower(Model::shortClassName($value)) . "_id = :" . strtolower(Model::shortClassName($value)) . "_id";
+                        $arrayset[] = ($this->_join ? 'this.' : '') . strtolower(Model::shortClassName($value)) . "_id = :" . strtolower(Model::shortClassName($value)) . "_id";
                     }
                 } else {
+                    // where('status', 0)->update(['status' => 1]) : garder les deux valeurs
+                    if (preg_match('/:' . preg_quote($attrib, '/') . '\b/', $this->_where))
+                        $attrib = $this->nextWhereParam($attrib);
                     $this->parameters[$attrib] = $value;
                     $arrayset[] = $dot . implode('.`', $keymap) . "` = :" . $attrib;
                 }
@@ -844,6 +836,9 @@ class QueryBuilder extends \DBAL
      */
     public const NO_ARG = "\0devups_no_arg\0";
 
+    /** Liste vide : IN () est refuse par MySQL. Rien n'est dedans, tout est en dehors. */
+    private const EMPTY_LIST = 'SELECT 1 FROM DUAL WHERE 0';
+
     /**
      * Add a basic where clause to the query.
      *
@@ -978,7 +973,8 @@ class QueryBuilder extends \DBAL
             }
 
             if ($operator) {
-                if (in_array($operator, $this->operators)) {
+                $operator = is_string($operator) ? strtolower(trim($operator)) : $operator;
+                if (in_array($operator, $this->operators, true) && $operator !== 'like') {
 
                     if (is_object($value)) {
 
@@ -992,10 +988,11 @@ class QueryBuilder extends \DBAL
                             throw new Exception('The class Is not recognized');
                         }
                     } else {
+                        $attrib = $this->nextWhereParam($attrib);
                         $this->_where .= " " . $operator . " :$attrib";
                         $this->parameters[$attrib] = $value;
                     }
-                } elseif (strtolower($operator) == "like") {
+                } elseif ($operator === "like") {
                     // CORRECTIF (historique) : c'etait $operator
                     // (litteralement la chaine "like"/"LIKE"...) qui etait
                     // interpole ici, jamais $value - `where('x','LIKE','foo')`
@@ -1011,8 +1008,8 @@ class QueryBuilder extends \DBAL
                     $this->_where .= " LIKE :$attrib ";
                     $this->parameters[$attrib] = '%' . $value . '%';
                 } else {
-                    $this->_where .= " = :" . $attrib;
-                    $this->parameters[$attrib] = $operator;
+                    throw new \InvalidArgumentException('where() : operateur inconnu'
+                        . (is_scalar($operator) ? " '$operator'" : '') . ' (voir whereIn(), whereNull(), whereNotNull())');
                 }
             }
         }
@@ -1125,6 +1122,19 @@ class QueryBuilder extends \DBAL
     }
 
     /**
+     * Nom de placeholder pour where() : celui de la colonne, puis colonne_2,
+     * colonne_3... Deux conditions sur la meme colonne partageaient le meme
+     * nom, et la seconde valeur remplacait la premiere sans erreur.
+     */
+    private function nextWhereParam(string $attrib): string
+    {
+        $name = $attrib;
+        for ($i = 2; array_key_exists($name, $this->parameters); $i++)
+            $name = $attrib . '_' . $i;
+        return $name;
+    }
+
+    /**
      * ETAPE B.1 (v7.1) : la forme chaine brute de whereIn()/in()/notIn()
      * ("1,2,3") est DEPRECIEE - elle interpolait $values directement dans
      * le SQL (`IN ( $values )`), une injection SQL immediate pour tout
@@ -1177,7 +1187,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $value;
             }
-            $this->_where .= " AND $column $negate IN (" . implode(",", $placeholders) . ")";
+            $this->_where .= " AND $column $negate IN (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         } else if (is_object($values)) {
             $this->_where .= " AND $column $negate IN ( " . $values->getSqlQuery()['query'] . " ) ";
         } else {
@@ -1187,7 +1197,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $id;
             }
-            $this->_where .= " AND $column $negate IN (" . implode(",", $placeholders) . ")";
+            $this->_where .= " AND $column $negate IN (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         }
 
         return $this;
@@ -1241,7 +1251,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $value;
             }
-            $this->_where .= " in (" . implode(",", $placeholders) . ")";
+            $this->_where .= " in (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         } else {
             $placeholders = [];
             foreach ($this->parseDeprecatedRawIntegerList((string)$values, 'in') as $id) {
@@ -1249,7 +1259,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $id;
             }
-            $this->_where .= " in (" . implode(",", $placeholders) . ")";
+            $this->_where .= " in (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         }
 
         return $this;
@@ -1271,7 +1281,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $value;
             }
-            $this->_where .= " NOT IN (" . implode(",", $placeholders) . ")";
+            $this->_where .= " NOT IN (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         } else {
             $placeholders = [];
             foreach ($this->parseDeprecatedRawIntegerList((string)$values, 'notIn') as $id) {
@@ -1279,7 +1289,7 @@ class QueryBuilder extends \DBAL
                 $placeholders[] = ":$attrib";
                 $this->parameters[$attrib] = $id;
             }
-            $this->_where .= " NOT IN (" . implode(",", $placeholders) . ")";
+            $this->_where .= " NOT IN (" . (implode(",", $placeholders) ?: self::EMPTY_LIST) . ")";
         }
 
         return $this;
@@ -2075,7 +2085,7 @@ class QueryBuilder extends \DBAL
     public function getInstance($column = "*", $nullable = false)
     {
 
-        $this->select($column);
+        $this->reselect($column);
 
         $this->initSelect();
         $this->sequensization();
@@ -2102,7 +2112,7 @@ class QueryBuilder extends \DBAL
      */
     public function get($column = "*", $id_lang = null)
     {
-        $this->select($column);
+        $this->reselect($column);
 
         if (!$this->id_lang)
             $this->setLang($id_lang);
@@ -2119,7 +2129,7 @@ class QueryBuilder extends \DBAL
     public function trashed($column = "*", $id_lang = null)
     {
         $this->dvtrashed = true;
-        $this->select($column);
+        $this->reselect($column);
         $this->initSelect();
         $this->sequensization();
 
@@ -2132,9 +2142,17 @@ class QueryBuilder extends \DBAL
         return $this->__findAll($this->query, $this->parameters);
     }
 
+    /** Colonnes demandees a la lecture : elles remplacent celles de where() ou de select(). */
+    private function reselect($column): void
+    {
+        if ($column !== '*')
+            $this->_select_option = '*';
+        $this->select($column);
+    }
+
     public function getRows($column = "*", $callback = null)
     {
-        $this->select($column);
+        $this->reselect($column);
         $this->initSelect();
         $this->sequensization();
 

@@ -216,6 +216,57 @@ class Lazyloading implements \JsonSerializable
 
         $this->currentqb->handlesoftdelete();
 
+        // Les filtres du client forment un seul groupe entre parentheses : un "OU"
+        // (oreq) choisit parmi les lignes deja autorisees, il n'en ajoute pas.
+        $this->currentqb->whereGroup(function () use ($getparam, $allowedColumns) {
+            $this->applyFilters($getparam, $allowedColumns);
+        });
+
+        foreach (self::headerColumns() as $key => $value)
+            $this->currentqb->with($key, $value);
+
+        return $this->currentqb;
+    }
+
+    /**
+     * Un nom de colonne ne peut pas etre lie en parametre : seuls des identifiants
+     * simples venus du client (filtre, tri, somme, en-tete Columns) entrent dans le SQL.
+     */
+    private static function isColumnName($name): bool
+    {
+        return is_string($name) && preg_match('/^[a-z_]\w*(\.[a-z_]\w*)?$/iD', $name) === 1;
+    }
+
+    /** Tri demande par le client : "colonne [asc|desc]", plusieurs separes par des virgules ; null s'il est refuse. */
+    private static function clientOrder($order): ?string
+    {
+        if (!is_string($order))
+            return null;
+        foreach (explode(',', $order) as $part)
+            if (!preg_match('/^(\S+)(?:\s+(?:asc|desc))?$/iD', trim($part), $m) || !self::isColumnName($m[1])) {
+                \Log::warning("Lazyloading : tri ignore, colonne invalide");
+                return null;
+            }
+        return $order;
+    }
+
+    /** En-tete Columns ({"relation": ["colonne", ...]}) reduit aux noms de colonnes. */
+    private static function headerColumns(): array
+    {
+        $columns = [];
+        $header = Request::$uri_header_param['dcolumns'];
+        foreach (is_array($header) ? $header : [] as $relation => $names) {
+            if (!self::isColumnName($relation))
+                continue;
+            $names = array_values(array_filter((array)$names, fn($n) => $n === '*' || self::isColumnName($n)));
+            if ($names)
+                $columns[$relation] = $names;
+        }
+        return $columns;
+    }
+
+    private function applyFilters(array $getparam, array $allowedColumns): void
+    {
         foreach ($getparam as $key => $value) {
 
             if (!$value)
@@ -225,6 +276,10 @@ class Lazyloading implements \JsonSerializable
             $join = explode(".", $attr[0]);
 
             if (isset($join[1])) {
+                if (!isset($attr[1]) || !preg_match('/^[a-z_]\w*(<[a-z_]\w*)?\.[a-z_]\w*$/iD', $attr[0])) {
+                    \Log::warning("Lazyloading::filter() : colonne de filtre invalide ignoree");
+                    continue;
+                }
 
                 $attr[0] = $this->extractXJoin($join[0], $attr[0]);
                 $this->filterswicher($attr[1], $attr[0], $value);
@@ -246,15 +301,6 @@ class Lazyloading implements \JsonSerializable
             //                $this->filterswicher("", $join[0], $value);
 
         }
-
-        $headerparam = Request::$uri_header_param['dcolumns'];
-
-        foreach ($headerparam as $key => $value) {
-            if ($value)
-                $this->currentqb->with($key, $value);
-        }
-
-        return $this->currentqb;
     }
 
     public static function initlazyloading(\stdClass $entity, \QueryBuilder $qbcustom = null, $order = "")
@@ -355,9 +401,10 @@ class Lazyloading implements \JsonSerializable
         $qbcustom = $this->qbcustom;
 
         if (Request::get("next") && Request::get('per_page')) {
-            extract(Request::$uri_get_param);
-            $this->next = $next;
-            $this->per_page = $per_page;
+            $next = Request::get('next');
+            $per_page = Request::get('per_page');
+            $this->next = $next === 'last_page' ? $next : (int)$next;
+            $this->per_page = $per_page === 'all' ? $per_page : max(1, (int)$per_page);
         }
 
         if (Request::get('dcount'))
@@ -377,15 +424,15 @@ class Lazyloading implements \JsonSerializable
         // order=<champ> trie sur une colonne de l'entite, orderjoin=<rel.champ>
         // sur une colonne jointe (ex. orderjoin=category.name).
         if (Request::get('dsort')) {
-            $order = Request::get('dsort');
+            $order = self::clientOrder(Request::get('dsort')) ?? $order;
             //            if ($this->entity->inrelation())
             //                $order = $this->classname . "." . $order;//$_GET['order'];
         } elseif (Request::get('dsortjoin')) {
-            $order = strtolower(Request::get('dsortjoin'));
+            $order = self::clientOrder(strtolower((string)Request::get('dsortjoin'))) ?? $order;
         } elseif (Request::get('order')) {
-            $order = Request::get('order');
+            $order = self::clientOrder(Request::get('order')) ?? $order;
         } elseif (Request::get('orderjoin')) {
-            $order = strtolower(Request::get('orderjoin'));
+            $order = self::clientOrder(strtolower((string)Request::get('orderjoin'))) ?? $order;
         }
 
         $remain = true;
@@ -492,6 +539,8 @@ class Lazyloading implements \JsonSerializable
         if ($columns = Request::get("dsum")) {
             $columns = explode(',', $columns);
             foreach ($columns as $column) {
+                if (!self::isColumnName($column) || str_contains($column, '.'))
+                    continue;
                 $agg = clone $finalqb;
                 $aggregations[$column] = $agg->sum("this.$column");
             }

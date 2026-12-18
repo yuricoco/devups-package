@@ -5824,3 +5824,174 @@ mis a jour en consequence.
 deja plus present sur le disque au moment de cette demande - rien a
 faire de ce cote.
 
+## Chantier fix-report-costbenchmark (propriete, validation, $responseMapper) - FAIT
+
+Integration dans devups de 31 corrections (D1-D31) trouvees pendant la
+migration d'un projet reel (costbenchmark, sur devups 8.0.1) vers devups
+8.0.2, decrites et patchees dans `DEVUPS-REPORT.md` (fichier non suivi par
+git, depose a la racine de `backendv4` par l'utilisateur). Base du patch :
+`release/v8.0`, commit `712c3fd` (= HEAD exact au demarrage de ce
+chantier - v8.0/v8.1/v8.2 deja dedans). Travail sur un worktree dedie
+(`fix-report-costbenchmark`), jamais sur le checkout principal.
+
+### Etapes suivies
+
+1. **Verification du depot** : `git status` propre (aucune modification
+   locale preexistante a signaler sur `config/dvups_configurations.php`,
+   `config/module_configurations.php`, `lang/en.php`, `lang/fr.php` ou
+   `src/requires.php`), `git log -3` confirme `712c3fd` en HEAD.
+2. **Extraction et application du patch** via le script fourni en
+   section 5 du rapport (adapte au chemin de ce worktree) : 36 fichiers
+   annonces, 36 fichiers extraits, `git apply --check` puis `git apply`
+   sans conflit (25 fichiers modifies, 11 nouveaux).
+3. **Relecture diff par diff** face a la section 3 (explication de chaque
+   correction D1-D31) : rien de faux ou de trop large trouve dans le patch
+   lui-meme.
+4. **Recherche des usages impactes ailleurs dans le framework** (etape
+   explicitement demandee par le rapport) :
+   - `route/WebService.php` (fourni par le patch) declare deja
+     `setOwnerColumns()` pour les trois entites de `$public_access`
+     (`user`, `notification`, `push_subscription`) : aucune entite de
+     l'exemple fourni ne tombe dans le nouveau refus par defaut (403) du
+     chemin generique.
+   - Aucun appel `where()` du framework (hors tests) ne passe un
+     operateur inconnu a la nouvelle forme a trois arguments :
+     `Lazyloading::filterswicher()` ne mappe que des operateurs fixes
+     (jamais une chaine venue du client), donc pas de nouvelle
+     `InvalidArgumentException` surprise cote client.
+   - Aucun `catch` sur « Empty parameters » dans le code applicatif (la
+     seule occurrence restante, hors patch, est dans la doc Tome I,
+     deja a jour sur le defaut historique corrige en 7.0).
+   - **Regression trouvee et corrigee** :
+     `src/devupsfront/ModuleUser/Controller/UserController.php`
+     (back-office admin, `createAction()`/`updateAction()`) remplissait
+     `\User` via `form_fillingentity()`, qui respecte desormais
+     `$dvguarded` (`User::$dvguarded` contient `is_activated`, et
+     `password`/`resetpassword`/`updatePassword` des qu'un compte existant
+     est charge) - l'ecran d'administration des comptes perdait
+     silencieusement la capacite d'activer/desactiver un compte et de
+     reinitialiser son mot de passe. Corrige en posant ces deux champs
+     directement en PHP apres `form_fillingentity()`, comme le prevoit
+     `$dvguarded` (« le code PHP garde la main »), exactement le meme
+     schema que le reste du framework (`$newuser->is_activated = 1;`
+     ailleurs dans `UserFrontController.php`).
+   - Doctrine 3 ignore silencieusement `uniqueConstraints` imbrique dans
+     `#[ORM\Table(...)]` (D13) : verifie qu'aucune autre entite du
+     framework (hors les trois deja corrigees par le patch - `Tree`,
+     `Tree_item`, `Status`) n'utilisait encore l'ancienne syntaxe.
+5. **Suite de tests complete** (`php vendor/bin/phpunit --exclude-group
+   proc-open-hang`, PHP 8.4.28, MariaDB 10.4.32 locale) : **542 tests,
+   1354 assertions, 0 echec** (2 incomplets par conception, sans rapport
+   avec ce patch) - correspond exactement aux chiffres annonces par le
+   rapport. Groupe `proc-open-hang` rejoue classe par classe (hors les
+   deux connues pour bloquer sous Windows, `ManageServeSessionGuardTest`
+   et `LogHandlerTest`, documentees comme telles independamment du
+   patch) : **84 tests, 0 echec**, y compris plusieurs classes que le
+   rapport n'avait pas verifiees individuellement
+   (`OrphanActionsCleanupMigrationTest`, `LocationDropMigrationTest`,
+   `ImageExtensionColumnMigrationTest`, `CmsOldImageTablesDropTest`,
+   `CliRightsSyncRefreshesRoleMenuTest`, `CmsMigrationTest`).
+   `GeneratorNamespaceEmissionTest::testControllerGeneratorUsesResponseInsteadOfHandBuiltArrays`
+   confirme echouer **deja sans le patch** (verifie sur un worktree
+   detache a `712c3fd`), comme annonce - aucune regression introduite.
+6. **PHPStan** (`composer phpstan`, niveau 6 + baseline) : 91 erreurs la
+   premiere fois. Comparaison avec un worktree detache a `712c3fd`
+   (memes dependances) pour trier :
+   - 5 des « ignore.unmatched » existaient deja sur le commit non
+     patche (derive d'environnement entre la generation de la baseline
+     et la version de PHPStan installee - `symfony/var-dumper`
+     desormais installe, hors de propos ici, non touche) ;
+   - les ~9 autres « ignore.unmatched » viennent de bugs reellement
+     corriges par le patch (D6, D8, D9, D10, D11) - leurs anciens motifs
+     d'erreur baselines ne se produisent plus ;
+   - les ~70 nouvelles erreurs reelles retracent toutes a des motifs
+     deja largement baselines avant ce chantier : `Function t not found`
+     (77 occurrences deja dans la baseline, fonction connue comme non
+     vue par l'analyse statique), la pseudo-annotation historique
+     `@param type $x` (deja source d'un comportement similaire ailleurs
+     dans `QueryBuilder.php`/`DBAL.php`), et l'absence de type sur les
+     nouvelles methodes privees, dans le meme style non type que le
+     reste de ce code legacy (deja gele a ce niveau). Aucun bug reel
+     identifie parmi elles.
+   - Baseline regeneree (`--generate-baseline`) : seuls les fichiers
+     touches par le patch gagnent ou perdent des entrees (verifie par
+     diff) ; `composer phpstan` repasse au vert.
+7. **Documentation** (section 4 du rapport, items 1 a 6) mise a jour
+   dans `tuto_doc/source/` (sources ; `docs/reference/`, `docs/migration/`
+   et `docs-site/` sont GENERES depuis ces sources mais **docs-site a ete
+   deplace hors de ce depot** vers `devupsdev/docs-site` - commit
+   `4a406e0` - donc `npm run sync` ne peut pas etre lance depuis ce
+   worktree ; la synchronisation de ce depot separe reste a faire par
+   qui y travaille) :
+   - `tome2.md` §4.2 : encadre « non corrige » sur `whereIn()`/
+     `whereBetween()` corrige (deja parametres, contrairement a ce que
+     disait la doc) + nouvelle note sur la forme a trois arguments de
+     `where()` (exception sur operateur inconnu).
+   - `tome2.md` §4.5 : note « quelle lecture choisir » (`find()`/
+     `findOrNull()` vs `getRows()`, valeurs stockees sans passer par les
+     getters).
+   - `tome2.md` §4.8 : `this.` presente comme l'ecriture normale partout
+     (relations, pas seulement traduction).
+   - `tome2.md` §2.3/§2.4 : syntaxe `#[ORM\UniqueConstraint]` (D13) +
+     nouvelles proprietes `$dvvalidate`/`$dvguarded`/`$dvunloaded`.
+   - `tome2.md` §5.1 : exemple `dclone()` multi-lignes (`INSERT ... SELECT`).
+   - `tome2.md` §5.5 : `$responseMapper`, documente en detail.
+   - `tome3.md` §3.4 : `hydrateWithJson()` - identifiant ignore, relation
+     facultative videe par `null`, `$dvguarded`, `$dvvalidate`,
+     `validate()`.
+   - `tome3.md` §8.5 : refus par defaut (403) du chemin generique pour
+     une entite non declaree - **correction d'une decision de conception
+     documentee qui n'etait plus vraie** -, controle en lecture en plus
+     de l'ecriture, `ownedQuery()`, verification apres ecriture
+     (`persistOwned()`).
+   - `CHANGELOG.md` : section `[8.1.0]` finalisee (voir decision de
+     version ci-dessous), avec le correctif d'administration (etape 4)
+     et la decision sur le profil public.
+8. **Questions posees a l'utilisateur** (section 2 du rapport), tranchees
+   selon la recommandation proposee, confirmee par l'utilisateur :
+   - **Recherche de comptes** (`GET /api/user?term=...`, injection SQL +
+     fuite de la liste des comptes) : `term` retire, pas de route de
+     remplacement (aucun besoin exprime).
+   - **Numero de version** : **8.1.0** (pas 8.0.3) - plusieurs
+     changements cassent volontairement des usages existants (403 par
+     defaut, lecture restreinte au proprietaire, exception sur operateur
+     inconnu), ce n'est pas qu'un correctif.
+   - **Profil public** (`GET /api/user/:id`) : laisse tel quel (public,
+     vue reduite via `restrictToPublicProfile()`) - comportement du
+     framework, le choix plus restrictif de costbenchmark est propre a
+     cette application.
+
+### Points releves, hors du patch (section 2 du rapport, "a decider")
+
+Non traites dans ce chantier (listes dans le rapport comme "hors du
+patch, a decider", pas demandes explicitement) :
+
+- `symfony/var-dumper` manque en `require-dev` alors que `dv_dump()`
+  appelle `dump()` - `composer install --no-dev` plante. A ajouter en
+  dependance de production (`composer require symfony/var-dumper:^7.4`)
+  si `dv_dump()` doit rester utilisable en production ; **pas fait ici**
+  (pas sur dans le perimetre de ce chantier, impact sur
+  `composer.json`/`composer.lock` en dehors du patch).
+- Renvoi du code d'activation sans configuration FCM (push) : fait
+  echouer la requete alors que l'e-mail est deja parti - costbenchmark
+  entoure cet appel d'un `try/catch` journalise. Pas repris ici.
+- `DMail::init("mails.otp", 'fr')`/`mails.welcome` forcent le francais
+  au lieu de `$user->lang ?: __default_lang`. Pas repris ici.
+- `GROUP BY` : une quinzaine d'ecrans du back-office (CMS, arbres)
+  echouent sous MariaDB avec `ONLY_FULL_GROUP_BY` (erreur 1055) ; MySQL 8
+  non verifie. Pas investigue dans ce chantier.
+
+### Reste a faire (hors de ce worktree)
+
+- CI Linux avec MySQL 8 et le groupe `proc-open-hang` complet (dont
+  `ManageServeSessionGuardTest`/`LogHandlerTest`, qui bloquent sous
+  Windows independamment du patch) : a verifier en CI, pas faisable ici.
+- PHP 8.5 : non teste (pas disponible dans cet environnement).
+- Synchronisation de `devupsdev/docs-site` (depot separe) depuis les
+  sources `tuto_doc/` mises a jour ici : a faire (voir section
+  "Desinscription de tuto_doc/ du depot" plus haut - les fichiers restent
+  presents en local malgre le retrait du suivi git, justement pour cette
+  synchronisation).
+- `DEVUPS-REPORT.md` : deja absent du disque au moment de la decision
+  (supprime manuellement avant integration complete), rien a faire.
+

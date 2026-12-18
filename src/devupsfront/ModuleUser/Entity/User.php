@@ -13,6 +13,10 @@ class User extends \UserCore implements \JsonSerializable, \NotificationSerializ
 
     public static $currentid;
 
+    /** Poses par l'inscription, l'activation et la connexion, jamais par le client. */
+    public $dvguarded = ['is_activated', 'activationcode', 'activationcode_expired_at', 'reset_token_hash',
+        'reset_token_expired_at', 'resettingpassword', 'last_login', 'api_key', 'session_token'];
+
     // NB (v8.0, LOT 1.2) : $id est deja declare par la classe parente
     // UserCore (MappedSuperclass) - une redeclaration ici, tolere sous
     // l'ancien AnnotationDriver, devient un conflit "duplicate column"
@@ -295,6 +299,8 @@ class User extends \UserCore implements \JsonSerializable, \NotificationSerializ
     {
         parent::hydrateData($flowBD, $id_lang, $without, $custom_column_keys, $with_lang);
         $this->stripSensitiveFields();
+        // compte existant : le mot de passe ne change que par changepassword et resetpassword
+        array_push($this->dvguarded, 'password', 'resetpassword', 'updatePassword');
         return $this;
     }
 
