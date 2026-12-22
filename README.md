@@ -185,7 +185,9 @@ nouveau module.
 | Dossier | Rôle |
 |---|---|
 | `dclass/` | noyau : ORM Tchutte (`Tchutte/`), modèles, routeur, formulaires, datatables, générateur |
-| `src/` | composants livrés : `devups` (admin, config, base, langues), `devupscms` (cms, arbres, données, notifications, mails...), `devupsfront` (utilisateurs) |
+| `dclass/lib/` | classes de traitement technique (utilitaires transverses, ni entité ni contrôleur) : `DMail`, `DPdf`, `HZip`, `Util`... ; `dclass/lib/annotation/` pour les annotations de routage/sécurité (`@Api`, `@Auth`...) |
+| `dclass/extends/` | classes parentes ORM partagées par plusieurs entités (`#[ORM\MappedSuperclass]`) : `UserCore`, `ImageCore`, `Dv_langCore`... Une entité générée `extends \Model` par défaut, et n'étend une de ces classes que si elle a vraiment besoin de ce comportement commun |
+| `src/` | composants livrés : `devups` (admin, config, base, langues), `devupscms` (cms, arbres, données, notifications, mails...), `devupsfront` (utilisateurs) - chaque module : `Entity/` (généré depuis un datacore `*Core.json`), `Controller/` |
 | `route/` | routes de l'application : `App` (front), `WebService` (API), `Admin`, `AdminService` |
 | `admin/`, `web/` | vues et ressources du back-office et du front |
 | `config/` | constantes, chargement du noyau |
