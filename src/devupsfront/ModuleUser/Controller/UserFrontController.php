@@ -171,7 +171,12 @@ class UserFrontController extends \dclass\devups\Controller\FrontController
             return (['error' => 'Token manquant']);
         }
 
-        if (!class_exists(\devupsfront\ModuleOAuth\Service\GoogleOAuthProvider::class)) {
+        // false : class_exists() ne doit PAS declencher l'autoload composer
+        // (classmap sur tout src/, qui trouverait le fichier meme si
+        // OAUTH_ENABLED=0 ne l'a jamais require) - seul un require() reel
+        // (devupsfront.moduleoauth.php, conditionne dans src/requires.php)
+        // doit faire passer ce test.
+        if (!class_exists(\devupsfront\ModuleOAuth\Service\GoogleOAuthProvider::class, false)) {
             http_response_code(503);
             return ['success' => false, 'detail' => 'Google Sign-In non active sur ce projet'];
         }
@@ -203,7 +208,7 @@ class UserFrontController extends \dclass\devups\Controller\FrontController
             return ['error' => 'Token invalide format'];
         }
 
-        if (!class_exists(\devupsfront\ModuleOAuth\Service\AppleOAuthProvider::class)) {
+        if (!class_exists(\devupsfront\ModuleOAuth\Service\AppleOAuthProvider::class, false)) {
             http_response_code(503);
             return ['success' => false, 'detail' => 'Apple Sign-In non active sur ce projet'];
         }

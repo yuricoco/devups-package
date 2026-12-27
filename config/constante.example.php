@@ -107,6 +107,15 @@ define('fcm_jwt_auth_file', dv_env('FCM_AUTH_FILE', ''));
 define('cron_token', dv_env('CRON_TOKEN', ''));
 
 /**
+ * ModuleOAuth (connexion Google/Apple, optionnel) : a true par defaut pour
+ * ne casser aucune installation existante. Un projet qui n'utilise aucune
+ * connexion tierce peut passer OAUTH_ENABLED=0 (env) pour ne pas charger
+ * ModuleOAuth ni dependre de google/apiclient - /api/user/googleAuth et
+ * /api/user/appleAuth repondent alors un 503 propre plutot que de fataler.
+ */
+define('OAUTH_ENABLED', (bool)dv_env('OAUTH_ENABLED', true));
+
+/**
  * Google OAuth (optionnel)
  */
 define('GOOGLE_CLIENT_ID', dv_env('GOOGLE_CLIENT_ID', ''));
