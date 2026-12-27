@@ -6004,11 +6004,12 @@ ci-dessus). Derive pre-existante (pas introduite par ce chantier) -
 a corriger dans une prochaine petite PR plutot que d'en ouvrir une
 seule pour cette ligne.
 
-## Retours INSTALL-NOTES.md (2026-12-27)
+## Retours INSTALL-NOTES.md (2026-12-27) — LIVRE en v8.1.1
 
 Rapport d'installation reel de devups 8.1.0 (`composer create-project` +
 migration d'une appli 6/7), 24 points releves. Lot "securite/fiabilite"
-traite ici (6 commits, `release/v8.0`) :
+traite ici, fusionne vers `master` (PR #15) et publie comme **v8.1.1**
+(tag + release GitHub + Packagist) :
 
 - **#2** `config/php_ini.php` n'etait meme pas charge (require commente) :
   `display_errors` dependait du php.ini ambiant, y compris en production.
@@ -6034,6 +6035,18 @@ traite ici (6 commits, `release/v8.0`) :
   `continue-on-error` tant que ce nettoyage n'est pas fait. **A faire** :
   chantier dedie, fichier par fichier/module, puis retirer le
   `continue-on-error` du workflow CI.
+- Nettoyage connexe (hors INSTALL-NOTES.md) : retrait des fichiers de
+  build/demo morts vendores dans `admin/assets/plugins/jquery-ui-1.12.1/`
+  (`package.json`, `index.html`, `external/`) - resolvait 3 alertes
+  Dependabot (`grunt`, jamais installe/execute, juste vendore avec le
+  reste du zip jQuery UI).
+- Correctifs CI additionnels decouverts en integrant le lot sur `master` :
+  le test `PhpIniConfigTest` comparait `display_errors` a une valeur codee
+  en dur (`1`) qui n'est vraie que sur l'environnement local Windows -
+  compare desormais a la valeur ambiante capturee avant le require de
+  `php_ini.php` ; la passerelle `check:nullable` tournait sur la jambe CI
+  PHP 8.3, alors que la depreciation ciblee (parametre implicitement
+  nullable) n'existe qu'a partir de PHP 8.4 - deplacee sur la jambe 8.4.
 
 ### Reporte (lots B/C/D du rapport, pas traites ici)
 
