@@ -7,6 +7,11 @@
  * suite). Usage : APP_PROD=1 php trigger_handler.php <exception|fatal|warning|suppressed|notice>
  */
 
+// capture avant que dependanceInjection.php (ci-dessous) ne requiere
+// config/php_ini.php : sert de reference ambiante pour le mode "ini",
+// l'ini.get par defaut variant d'un environnement a l'autre (local vs CI).
+$ambientDisplayErrors = ini_get('display_errors');
+
 require __DIR__ . '/../../../config/dependanceInjection.php';
 require __DIR__ . '/../../../lang.php';
 require __DIR__ . '/../../../src/requires.php';
@@ -36,6 +41,14 @@ if ($mode === 'suppressed') {
     // @ met error_reporting() a 0 pour cette instruction : ne doit jamais
     // etre journalise (D.2).
     @trigger_error('avertissement masque par trigger_handler.php', E_USER_WARNING);
+}
+
+if ($mode === 'ini') {
+    // config/php_ini.php (requis par dependanceInjection.php ci-dessus) a
+    // deja applique son ini_set() selon __prod avant qu'on arrive ici.
+    echo 'display_errors=' . ini_get('display_errors') . "\n";
+    echo 'log_errors=' . ini_get('log_errors') . "\n";
+    echo 'ambient_display_errors=' . $ambientDisplayErrors . "\n";
 }
 
 if ($mode === 'notice') {

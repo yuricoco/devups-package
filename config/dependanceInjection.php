@@ -9,8 +9,7 @@
 require __DIR__ . '/load_constants.php';
 
 
-//if (__debug)
-//    require 'php_ini.php';
+require __DIR__ . '/php_ini.php';
 
 if (file_exists(__vendor_folder)) {
     require __vendor_folder . '/autoload.php';

@@ -157,6 +157,12 @@ parameters:
 			path: config/dependanceInjection.php
 
 		-
+			message: '#^If condition is always false\.$#'
+			identifier: if.alwaysFalse
+			count: 1
+			path: config/php_ini.php
+
+		-
 			message: '#^Function dv_env\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1

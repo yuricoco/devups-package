@@ -151,7 +151,12 @@ class DMail
 
             //echo 'Message has been sent';
             $result = $mail->send();
-            Emaillog::logSuccess($this->object, $this->receivers, $this->view);
+            // INSTALL-NOTES.md #17 : une application qui garde sa propre
+            // entite Emaillog (sans ces methodes) faisait planter chaque
+            // envoi, en production seulement (hors prod l'email part dans
+            // cache/ avant d'atteindre ce point).
+            if (method_exists(Emaillog::class, 'logSuccess'))
+                Emaillog::logSuccess($this->object, $this->receivers, $this->view);
 
             return [
                 "success" => true,
@@ -160,7 +165,8 @@ class DMail
             ];
         } catch (Exception $e) {
             //echo "Message could not be sent. Mailer Error: {$mail->ErrorInfo}";
-            Emaillog::logFailure($this->object, $this->receivers, "Message could not be sent. Error detail: {$mail->ErrorInfo}", $this->view);
+            if (method_exists(Emaillog::class, 'logFailure'))
+                Emaillog::logFailure($this->object, $this->receivers, "Message could not be sent. Error detail: {$mail->ErrorInfo}", $this->view);
 
             return [
                 "success" => false,
