@@ -115,6 +115,8 @@ if (!function_exists('dv_doctrine_command')) {
     }
 }
 
+require_once __DIR__ . '/InstallAdminPassword.php';
+
 
 //require __DIR__ . '/../../config/constante.php';
 
@@ -793,7 +795,8 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
 
                 $rqg = new Database();
                 $path = __DIR__ . '/config_data.sql';
-                $dvupsadminsql = file_get_contents($path);
+                ['sql' => $dvupsadminsql, 'password' => $installPassword] = dv_install_admin_sql(file_get_contents($path));
+
                 $dvupsadminsql .= "
             TRUNCATE `configuration`;
             INSERT INTO `configuration` ( `_key`, `_value`, `_type`) VALUES
@@ -808,6 +811,9 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
                 } catch (Exception $e) {
                     dv_dump($e->getMessage());
                 }
+
+                echo "\n\n > Set the master admin.\n\nData master admin initialized with success.\ncredential\nlogin: dv_admin\npassword: " . $installPassword . "
+            \nNote this password now - it will not be shown again.";
             }else{
                 echo "\nEscape Database creation in production\n ";
             }
@@ -826,8 +832,7 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
                 echo "\n > " . $baselined . " migration(s) existante(s) marquee(s) comme base de depart (deja incluses dans le schema cree ci-dessus).\n";
             }
 
-            echo "\n\n > Set the master admin.\n\nData master admin initialized with success.\ncredential\nlogin: dv_admin\npassword: admin
-            \nYour project is ready to use. Do your best :)
+            echo "\n\nYour project is ready to use. Do your best :)
             \n>php devups serve";
             break;
 
