@@ -20,6 +20,7 @@ final class OAuthDisabledBootTest extends DatabaseTestCase
     private $process;
     private string $log = '';
     private string $baseUrl = '';
+    private int $logOffset = 0;
 
     protected function tearDown(): void
     {
@@ -52,6 +53,12 @@ final class OAuthDisabledBootTest extends DatabaseTestCase
             $fp = @fsockopen('127.0.0.1', $port, $errno, $errstr, 0.1);
             if ($fp) {
                 fclose($fp);
+                // Ignore le bruit de demarrage de l'interpreteur (ex. "JIT
+                // is incompatible with third party extensions..." sur
+                // certains runners CI) - meme principe que
+                // HttpServer::newErrors() pour le serveur e2e partage.
+                clearstatcache(true, $this->log);
+                $this->logOffset = (int)@filesize($this->log);
                 return;
             }
             usleep(100000);
@@ -81,7 +88,8 @@ final class OAuthDisabledBootTest extends DatabaseTestCase
 
     private function serverErrors(): array
     {
-        $content = (string)@file_get_contents($this->log);
+        clearstatcache(true, $this->log);
+        $content = (string)@file_get_contents($this->log, false, null, $this->logOffset);
         preg_match_all('/PHP (?:Fatal error|Warning|Notice|Parse error|Uncaught)[^\n]*/', $content, $m);
 
         return array_values(array_unique($m[0]));
