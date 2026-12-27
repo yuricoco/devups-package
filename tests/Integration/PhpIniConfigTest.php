@@ -44,10 +44,17 @@ final class PhpIniConfigTest extends DatabaseTestCase
         $this->assertStringContainsString('log_errors=1', $stdout);
     }
 
-    public function testDisplayErrorsStaysOnOutsideProduction(): void
+    public function testDisplayErrorsStaysUnchangedOutsideProduction(): void
     {
+        // ne compare pas a une valeur ambiante codee en dur (display_errors
+        // par defaut differe entre environnements, ex. local Windows vs
+        // runners CI Linux) : verifie seulement que php_ini.php ne l'a pas
+        // touchee hors production.
         $stdout = $this->runTrigger(false);
 
-        $this->assertStringContainsString('display_errors=1', $stdout);
+        preg_match('/^display_errors=(.*)$/m', $stdout, $afterMatch);
+        preg_match('/^ambient_display_errors=(.*)$/m', $stdout, $ambientMatch);
+
+        $this->assertSame($ambientMatch[1] ?? null, $afterMatch[1] ?? null);
     }
 }

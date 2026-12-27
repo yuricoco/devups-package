@@ -33,8 +33,15 @@ if (!function_exists('dv_scan_implicit_nullable_params')) {
                 if (!preg_match('/\.php$/', $file->getFilename()))
                     continue;
 
+                // -d force display_errors/error_reporting pour ce sous-processus :
+                // la depreciation ne doit pas dependre du php.ini ambiant (ex.
+                // display_errors=Off sur certains runners CI), seulement du code lui-meme.
                 $output = [];
-                exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($file->getPathname()) . ' 2>&1', $output);
+                exec(
+                    escapeshellarg(PHP_BINARY) . ' -d display_errors=1 -d error_reporting=E_ALL -l '
+                        . escapeshellarg($file->getPathname()) . ' 2>&1',
+                    $output
+                );
                 $messages = array_values(array_filter($output, fn($line) => str_contains($line, 'Implicitly marking parameter')));
                 if ($messages)
                     $offenders[$file->getPathname()] = $messages;
