@@ -6003,3 +6003,56 @@ est passe a v8.1.0 (tag + release GitHub + Packagist, voir section
 ci-dessus). Derive pre-existante (pas introduite par ce chantier) -
 a corriger dans une prochaine petite PR plutot que d'en ouvrir une
 seule pour cette ligne.
+
+## Retours INSTALL-NOTES.md (2026-12-27)
+
+Rapport d'installation reel de devups 8.1.0 (`composer create-project` +
+migration d'une appli 6/7), 24 points releves. Lot "securite/fiabilite"
+traite ici (6 commits, `release/v8.0`) :
+
+- **#2** `config/php_ini.php` n'etait meme pas charge (require commente) :
+  `display_errors` dependait du php.ini ambiant, y compris en production.
+  Active, ne force `display_errors=0` qu'en production (journalise dans
+  `database/log/php_errors.log`).
+- **#18** `Genesis::getView()` faisait `dv_dump($e)` dans la reponse (vue
+  manquante) - casse du JSON API/backoffice. Journalise via `Log::error()`,
+  rend une chaine vide ; ferme aussi tout buffer de sortie laisse ouvert.
+- **#17** `DMail::sendMail()` plantait (methode non definie) si
+  l'application cliente garde sa propre entite `Emaillog` sans
+  `logSuccess()`/`logFailure()`. Garde `method_exists()`.
+- **#5** Aucun `.gitattributes` : `composer create-project` embarquait tout
+  le depot (`tests/`, `benchmarks/`, `TODO.md`, `.github/`... - 476 Mo pour
+  un projet neuf). `export-ignore` ajoute.
+- **#6** Mot de passe admin fixe (`dv_admin`/`admin`, meme hash sur toute
+  installation). `php devups install` genere desormais un mot de passe
+  aleatoire, affiche une seule fois (`dv_install_admin_sql()`).
+- **#1** "Implicitly marking parameter as nullable" (PHP 8.4+, ~32
+  signatures existantes) casse le JSON d'une installation neuve. Les 32
+  signatures NE SONT PAS corrigees ici (gros volume, risque de
+  regressions dispersees) - seule une passerelle CI (`php devups
+  check:nullable`, `composer check:nullable`) existe, en
+  `continue-on-error` tant que ce nettoyage n'est pas fait. **A faire** :
+  chantier dedie, fichier par fichier/module, puis retirer le
+  `continue-on-error` du workflow CI.
+
+### Reporte (lots B/C/D du rapport, pas traites ici)
+
+- **Lot B** (`.gitignore` trop large) : #3 (`composer.lock` ignore dans
+  les projets generes - bibliotheque vs canevas d'appli, a trancher),
+  #4/#21 (`database/*` sauf `migration/`/`seed/` - un dossier ajoute par
+  l'appli n'est pas versionne sans avertissement).
+- **Lot C** (guide de montee de version 6/7 -> 8.1, ruptures reelles a
+  documenter dans `UPGRADE-8.0.md`/un futur `UPGRADE-8.1.md`) : #13
+  (controle de proprietaire sur les lectures), #14 (`whereIn()` sous-requete
+  texte retiree), #15 (`transaction()`/`beginTransaction()` manuel
+  incompatibles), #20 (`setEmittedBy()`/`setRedirect()` ne rendent plus
+  `$this`), #24 (`cron.php` exige `CRON_TOKEN` en HTTP).
+- **Lot D** (bugs reels notes "correctif local" par l'auteur du rapport,
+  donc pas deja corriges en amont - a reprendre en ticket upstream) : #12
+  (`EntityNaming` "Cannot redeclare class" + casse), #16 (colonne `id`
+  demandee deux fois dans `deriveImplicitRelationWith()`), #19 (file
+  serialise l'objet+relations, cassant apres renommage de classes).
+- Points mineurs du rapport (#7, #8, #10, #23) : bruit console Doctrine,
+  ligne README deja signalee ci-dessus, erreur `schema:update --dump-sql`
+  avalee silencieusement, `documentation/api.php` qui lit encore les
+  annotations au lieu des attributs. Pas traites, impact faible.
