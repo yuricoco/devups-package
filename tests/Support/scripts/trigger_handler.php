@@ -38,6 +38,13 @@ if ($mode === 'suppressed') {
     @trigger_error('avertissement masque par trigger_handler.php', E_USER_WARNING);
 }
 
+if ($mode === 'ini') {
+    // config/php_ini.php (requis par dependanceInjection.php ci-dessus) a
+    // deja applique son ini_set() selon __prod avant qu'on arrive ici.
+    echo 'display_errors=' . ini_get('display_errors') . "\n";
+    echo 'log_errors=' . ini_get('log_errors') . "\n";
+}
+
 if ($mode === 'notice') {
     // mappe sur le niveau 'info', sous LOG_MIN_LEVEL (defaut 'warning') :
     // ignore par defaut (D.2), sans rien changer a la config LOG_MIN_LEVEL.
