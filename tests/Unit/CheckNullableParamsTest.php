@@ -32,6 +32,12 @@ final class CheckNullableParamsTest extends TestCase
 
     public function testFlagsAFileWithAnImplicitlyNullableParameter(): void
     {
+        // la depreciation elle-meme n'existe qu'a partir de PHP 8.4 ; sous
+        // 8.3, `php -l` (lance avec PHP_BINARY, l'interpreteur courant) ne
+        // peut rien detecter quel que soit le code teste.
+        if (PHP_VERSION_ID < 80400)
+            $this->markTestSkipped('Depreciation "implicitly nullable" introduite en PHP 8.4');
+
         file_put_contents($this->dir . '/Bad.php', "<?php\nclass Bad {\n    public function f(\\DateTime \$x = null) {}\n}\n");
 
         $offenders = dv_scan_implicit_nullable_params([$this->dir]);

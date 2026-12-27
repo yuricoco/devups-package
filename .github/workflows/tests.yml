@@ -91,6 +91,10 @@ jobs:
       # chantier, pour ne pas bloquer tout le reste sur une dette deja
       # connue ; a retirer une fois ce chantier termine.
       - name: Check for implicitly nullable parameters (PHP 8.4+)
-        if: matrix.php-version == '8.3'
+        # jambe 8.4, pas 8.3 comme phpstan ci-dessus : la depreciation
+        # elle-meme n'existe qu'a partir de PHP 8.4 (dv_scan_implicit_nullable_params()
+        # utilise PHP_BINARY, l'interpreteur de la jambe courante), donc sur 8.3
+        # ce `php -l` ne detecterait jamais rien.
+        if: matrix.php-version == '8.4'
         continue-on-error: true
         run: composer check:nullable
