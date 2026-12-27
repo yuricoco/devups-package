@@ -162,6 +162,8 @@ class Genesis
 
         global $viewdir, $moduledata;
 
+        $obLevel = ob_get_level();
+
         try {
             $blade = new BladeD($viewdir, ROOT . "cache/views");
 
@@ -171,7 +173,14 @@ class Genesis
             ob_end_clean();
             return $viewhtml;
         }catch (Exception $e){
-            dv_dump($e);
+            // INSTALL-NOTES.md #18 : dv_dump($e) ecrivait la trace directement
+            // dans la reponse (API/backoffice attendent du JSON) a la place
+            // de la vue manquante - seule la journalisation doit rester.
+            while (ob_get_level() > $obLevel) {
+                ob_end_clean();
+            }
+            \Log::error($e);
+            return '';
         }
     }
 
