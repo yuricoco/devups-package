@@ -2,9 +2,6 @@
 
 namespace devupsfront\ModuleUser\Controller;
 
-use devupsfront\ModuleOAuth\Entity\Oauth_client;
-use Google\Client;
-
 
 #[\Api(name: '/user')]
 class UserFrontController extends \dclass\devups\Controller\FrontController
@@ -173,97 +170,19 @@ class UserFrontController extends \dclass\devups\Controller\FrontController
             http_response_code(400);
             return (['error' => 'Token manquant']);
         }
-        $allowedClientIds = [
-            GOOGLE_CLIENT_ID,
-            GOOGLE_CLIENT_ID_WEB,
-            GOOGLE_CLIENT_ID_ANDROID,
-            GOOGLE_CLIENT_ID_IOS
-        ];
-        //        $parts = explode('.', $input['idToken']);
-        //        $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
-        //
-        //        return($payload);
 
+        if (!class_exists(\devupsfront\ModuleOAuth\Service\GoogleOAuthProvider::class)) {
+            http_response_code(503);
+            return ['success' => false, 'detail' => 'Google Sign-In non active sur ce projet'];
+        }
 
-        $client = new \Google\Client();
-        $payload = $client->verifyIdToken($input['idToken']);
-
-        if (!$payload || !in_array($payload['aud'], $allowedClientIds)) {
+        $payload = \devupsfront\ModuleOAuth\Service\GoogleOAuthProvider::verifyIdToken($input['idToken']);
+        if (!$payload) {
             http_response_code(401);
             return ['error' => 'Token invalide'];
         }
 
-        $oauth = Oauth_client::where([
-            'client' => 'google',
-            'user_ext_id' => $payload['sub'],
-        ])
-            ->innerJoinOn('user', 'u', 'u.id = user_id')
-            ->firstOrNull();
-        //        dv_dump($oauth);
-        //        dv_dump($oauth);
-        $isNewAccount = false;
-        if ($oauth) {
-
-            $newuser = \User::find($oauth->user_id);
-            $newuser->last_login = date('Y-m-d');
-            // if (!$newuser->email) {
-            if (!$newuser->email) {
-                $newuser->username = $payload['name'];
-                $newuser->email = $payload['email'];
-                $newuser->avatar = $payload['picture'];
-                $newuser->is_activated = 1;
-                $newuser->__update();
-            }
-        } else {
-
-            $existed = \User::where('this.email', $payload['email'])->firstOrNull();
-            // Infos de l'utilisateur Google
-            // $user = [
-            //  'google_id' => $payload['sub'],
-            //  'name' => $payload['name'],
-            //  'email' => $payload['email'],
-            //  'avatar' => $payload['picture']
-            //  ];
-            if ($existed) {
-                $newuser = $existed;
-                $newuser->username = $payload['name'];
-                $newuser->email = $payload['email'];
-                $newuser->avatar = $payload['picture'];
-                $newuser->is_activated = 1;
-                $newuser->last_login = date('Y-m-d');
-
-                $newuser->__update();
-                $user_id = $newuser->id;
-            } else {
-                $newuser = new \User();
-                $newuser->username = $payload['name'];
-                $newuser->email = $payload['email'];
-                $newuser->avatar = $payload['picture'];
-                $newuser->is_activated = 1;
-
-                $user_id = $newuser->__insert();
-            }
-
-            Oauth_client::create([
-                'client' => 'google',
-                'user_ext_id' => $payload['sub'],
-                'user_id' => $newuser->id,
-            ]);
-            $isNewAccount = true;
-        }
-
-        // Enregistrer l'utilisateur en session ou en base
-        //        $_SESSION['user'] = $user;
-        $newuser = \User::find($newuser->id);
-        return (array(
-            'success' => true,
-            'newuser_id' => $newuser->id,
-            'user' => $newuser,
-            "jwt" => \Auth::getJWT($newuser),
-            'detail' => 'ok',
-            'isNewAccount' => $isNewAccount
-        ));
-        // }
+        return \devupsfront\ModuleOAuth\Service\GoogleOAuthProvider::authenticate($payload);
     }
 
     /**
@@ -278,86 +197,30 @@ class UserFrontController extends \dclass\devups\Controller\FrontController
             return (['error' => 'Token manquant']);
         }
 
-        // Decode token to get payload
         $parts = explode('.', $input['identityToken']);
         if (count($parts) != 3) {
             http_response_code(400);
             return ['error' => 'Token invalide format'];
         }
-        $payload = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
 
+        if (!class_exists(\devupsfront\ModuleOAuth\Service\AppleOAuthProvider::class)) {
+            http_response_code(503);
+            return ['success' => false, 'detail' => 'Apple Sign-In non active sur ce projet'];
+        }
+
+        $payload = \devupsfront\ModuleOAuth\Service\AppleOAuthProvider::decodePayload($input['identityToken']);
         if (!$payload) {
             http_response_code(401);
             return ['error' => 'Token invalide'];
         }
 
-        $oauth = Oauth_client::where([
-            'client' => 'apple',
-            'user_ext_id' => $payload['sub'],
-        ])->firstOrNull();
-        $isNewAccount = false;
-        if ($oauth) {
-
-            $newuser = \User::find($oauth->user_id);
-            $newuser->last_login = date('Y-m-d');
-            if (!$newuser->email && isset($payload['email'])) {
-                $newuser->email = $payload['email'];
-                $newuser->__update();
-            }
-        } else {
-
-            $email = $payload['email'] ?? null;
-            $existed = null;
-            if ($email) {
-                $existed = \User::where('this.email', $email)->firstOrNull();
-            }
-
-            // Apple sends user info (name) only on the first request
-            $username = 'Apple User';
-            if (isset($input['user'])) {
-                $userData = is_string($input['user']) ? json_decode($input['user'], true) : $input['user'];
-                if (isset($userData['name'])) {
-                    $firstName = $userData['name']['firstName'] ?? '';
-                    $lastName = $userData['name']['lastName'] ?? '';
-                    $username = trim("$firstName $lastName");
-                }
-            }
-
-            if ($existed) {
-                $newuser = $existed;
-                if ($username != 'Apple User') {
-                    $newuser->username = $username;
-                }
-                $newuser->is_activated = 1;
-                $newuser->last_login = date('Y-m-d');
-
-                $newuser->__update();
-            } else {
-                $newuser = new \User();
-                $newuser->username = $username;
-                $newuser->email = $email;
-                $newuser->is_activated = 1;
-
-                $newuser->__insert();
-            }
-
-            Oauth_client::create([
-                'client' => 'apple',
-                'user_ext_id' => $payload['sub'],
-                'user_id' => $newuser->id,
-            ]);
-            $isNewAccount = true;
+        // Apple n'envoie le nom qu'a la toute premiere connexion.
+        $appleUserData = null;
+        if (isset($input['user'])) {
+            $appleUserData = is_string($input['user']) ? json_decode($input['user'], true) : $input['user'];
         }
 
-        $newuser = \User::find($newuser->id);
-        return (array(
-            'success' => true,
-            'newuser_id' => $newuser->id,
-            'user' => $newuser,
-            "jwt" => \Auth::getJWT($newuser),
-            'detail' => 'ok',
-            'isNewAccount' => $isNewAccount
-        ));
+        return \devupsfront\ModuleOAuth\Service\AppleOAuthProvider::authenticate($payload, $appleUserData);
     }
 
 
