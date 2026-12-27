@@ -6069,3 +6069,16 @@ traite ici, fusionne vers `master` (PR #15) et publie comme **v8.1.1**
   ligne README deja signalee ci-dessus, erreur `schema:update --dump-sql`
   avalee silencieusement, `documentation/api.php` qui lit encore les
   annotations au lieu des attributs. Pas traites, impact faible.
+
+## Extraction ModuleOAuth (2026-12-27) - chantier module optionnel (EN COURS)
+
+`google/apiclient` passe de `require` a `suggest` dans `composer.json`
+(etape 4/5, `release/v8.0`) - necessaire seulement si `OAUTH_ENABLED=true`
+(defaut, voir `config/constante.example.php`). **A verifier separement** :
+cette contrainte (`google/apiclient` -> `google/auth` -> `firebase/php-jwt`
+`^6.0`) est ce qui bloquait la montee de `firebase/php-jwt` vers `^7.0`
+(alerte Dependabot deja connue/acceptee, `PKSA-y2cr-5h3j-g3ys` dans
+`composer.json` `audit.ignore`) - tenter la montee maintenant que
+`google/apiclient` n'est plus un `require` dur (reste installe localement
+dans ce lot, juste declare optionnel) ; pas fait ici pour ne pas elargir
+le perimetre de ce chantier.
