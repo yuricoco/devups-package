@@ -6070,15 +6070,60 @@ traite ici, fusionne vers `master` (PR #15) et publie comme **v8.1.1**
   avalee silencieusement, `documentation/api.php` qui lit encore les
   annotations au lieu des attributs. Pas traites, impact faible.
 
-## Extraction ModuleOAuth (2026-12-27) - chantier module optionnel (EN COURS)
+## Extraction ModuleOAuth (2026-12-27) - chantier module optionnel (FAIT)
 
-`google/apiclient` passe de `require` a `suggest` dans `composer.json`
-(etape 4/5, `release/v8.0`) - necessaire seulement si `OAUTH_ENABLED=true`
-(defaut, voir `config/constante.example.php`). **A verifier separement** :
-cette contrainte (`google/apiclient` -> `google/auth` -> `firebase/php-jwt`
-`^6.0`) est ce qui bloquait la montee de `firebase/php-jwt` vers `^7.0`
-(alerte Dependabot deja connue/acceptee, `PKSA-y2cr-5h3j-g3ys` dans
-`composer.json` `audit.ignore`) - tenter la montee maintenant que
-`google/apiclient` n'est plus un `require` dur (reste installe localement
-dans ce lot, juste declare optionnel) ; pas fait ici pour ne pas elargir
-le perimetre de ce chantier.
+`devupsfront/ModuleUser` embarquait l'integration Google/Apple Sign-In
+(entite `Oauth_client`, CRUD back-office, `googleAuth()`/`appleAuth()` dans
+`UserFrontController`), ce qui tirait `google/apiclient` en `require` dur
+dans TOUT projet `composer create-project spacekola/devups`, meme ceux qui
+n'utilisent jamais de connexion tierce. Extrait sur `release/v8.0` en 5
+commits (un par etape, `composer test:windows` + `composer phpstan` verts
+a chaque fois) :
+
+1. Nouveau module `src/devupsfront/ModuleOAuth/` : entite/CRUD/datatable/
+   form/resource deplaces tels quels depuis `ModuleUser` (namespace mis a
+   jour, alias de compatibilite vers l'ancien FQCN en plus de l'alias bare
+   name historique). A decouvert au passage que `<module>Core.json`
+   (`moduleoauthCore.json`) est INDISPENSABLE - c'est le seul mecanisme par
+   lequel Doctrine (`Core::buildOriginCore()`) decouvre le dossier `Entity/`
+   d'un module ; sans lui, la table `oauth_client` n'est jamais creee dans
+   la base de test. De meme, `Resource/views/admin/{layout,overview}.blade.php`
+   sont necessaires (meme patron que chaque module existant) : sans eux,
+   Blade ne resout pas `admin.layout` pour les ecrans du module.
+2. Logique Google/Apple deplacee dans `ModuleOAuth/Service/` :
+   `GoogleOAuthProvider`, `AppleOAuthProvider`, et `OauthLinker` (lookup/
+   creation `Oauth_client`+`User` factorise, duplique avant entre les deux
+   methodes). `UserFrontController::googleAuth()`/`appleAuth()` restent les
+   points d'entree (`/api/user/googleAuth`/`appleAuth()` inchanges - routage
+   des `FrontController` base sur une convention de nommage rigide, pas sur
+   un scan d'attributs : impossible de deplacer ces methodes vers un
+   controller routable sans casser les apps mobiles en prod), mais ne font
+   plus que deleguer.
+3. `OAUTH_ENABLED` (defaut `true`) dans `config/constante.example.php` ;
+   `src/requires.php` ne charge `ModuleOAuth` que si actif. **Piege
+   decouvert en ecrivant le test** : le garde `class_exists(Provider::class)`
+   dans `UserFrontController` doit passer `false` en 2e argument - sans ca,
+   `class_exists()` declenche l'autoload composer (classmap sur tout
+   `src/`) et trouve TOUJOURS la classe sur le disque, meme si
+   `OAUTH_ENABLED=0` ne l'a jamais `require`e. A retenir pour tout futur
+   garde du meme genre dans ce depot.
+4. `google/apiclient` : `require` -> `suggest`.
+
+**Patron reutilisable pour de futures extractions de modules optionnels**
+(paiement, SMS...) : nouveau module avec son `Core.json` propre, ses vues
+`admin.layout`/`admin.overview`, un drapeau `XXX_ENABLED` (defaut `true`)
+qui conditionne le `require` dans `src/requires.php`, et un garde
+`class_exists(Service::class, false)` (jamais sans `false`) dans le
+controller qui orchestre encore la route historique. **Ceci reste un
+decoupage INTERNE au mono-repo devups** (modules toujours livres dans le
+meme depot/paquet Packagist) - PAS encore un systeme de paquets composer
+tiers/plugin discovery (discute et explicitement reporte en amont de ce
+chantier, a reprendre seulement si le besoin se confirme).
+
+**A verifier separement** : la contrainte `google/apiclient` ->
+`google/auth` -> `firebase/php-jwt` `^6.0` est ce qui bloquait la montee de
+`firebase/php-jwt` vers `^7.0` (alerte Dependabot deja connue/acceptee,
+`PKSA-y2cr-5h3j-g3ys` dans `composer.json` `audit.ignore`) - tenter la
+montee maintenant que `google/apiclient` n'est plus un `require` dur
+(reste installe localement dans ce lot, juste declare optionnel) ; pas
+fait ici pour ne pas elargir le perimetre de ce chantier.
