@@ -1,0 +1,13 @@
+# INSTALL-NOTES.md #5 : composer create-project embarquait tout le depot
+# (tests/, benchmarks/, TODO.md, .github/... - 476 Mo pour un projet neuf)
+# faute d'export-ignore. Ces fichiers servent au developpement du framework
+# lui-meme, pas aux projets generes.
+
+/tests/              export-ignore
+/benchmarks/          export-ignore
+/.github/             export-ignore
+/TODO.md              export-ignore
+/CODE_OF_CONDUCT.md   export-ignore
+/CONTRIBUTING.md      export-ignore
+/UPGRADE-8.0.md       export-ignore
+/.gitattributes       export-ignore
