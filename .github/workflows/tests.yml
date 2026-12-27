@@ -83,3 +83,14 @@ jobs:
       - name: Run phpstan
         if: matrix.php-version == '8.3'
         run: composer phpstan
+
+      # INSTALL-NOTES.md #1 : "Implicitly marking parameter as nullable is
+      # deprecated" (PHP 8.4+) casse le JSON d'une installation neuve (voir
+      # config/php_ini.php). ~32 signatures existantes restent a corriger
+      # (chantier a part, voir TODO.md) - continue-on-error le temps de ce
+      # chantier, pour ne pas bloquer tout le reste sur une dette deja
+      # connue ; a retirer une fois ce chantier termine.
+      - name: Check for implicitly nullable parameters (PHP 8.4+)
+        if: matrix.php-version == '8.3'
+        continue-on-error: true
+        run: composer check:nullable

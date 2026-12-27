@@ -115,6 +115,7 @@ if (!function_exists('dv_doctrine_command')) {
     }
 }
 
+require_once __DIR__ . '/CheckNullableParams.php';
 require_once __DIR__ . '/InstallAdminPassword.php';
 
 
@@ -932,6 +933,27 @@ if (isset($argv[2]) && substr($argv[2], 0, 2) !== '--') {
                     echo "  - " . $cle . "\n";
             }
             break;
+
+        case 'check:nullable':
+            // INSTALL-NOTES.md #1 : passerelle CI - voir le commentaire de
+            // dv_scan_implicit_nullable_params() ci-dessus. N'existe pas
+            // encore en 8.4/8.5+ : src/devupstest/ est gitignore (absent en
+            // CI hors generation locale), jamais livre.
+            $offenders = dv_scan_implicit_nullable_params([
+                ROOT . 'src',
+                ROOT . 'dclass',
+                ROOT . 'route',
+            ]);
+            if (!$offenders) {
+                echo "Aucun parametre implicitement nullable (PHP 8.4+) trouve.\n";
+                break;
+            }
+            echo count($offenders) . " fichier(s) avec un parametre implicitement nullable (PHP 8.4+) :\n\n";
+            foreach ($offenders as $file => $messages) {
+                foreach ($messages as $message)
+                    echo "  " . $message . "\n";
+            }
+            exit(1);
 
         case 'migrate':
             // ETAPE Q.1/Q.2 : rejoue dans l'ordre les fichiers de

@@ -79,6 +79,7 @@
         "test:integration": "phpunit --testsuite integration",
         "test:e2e": "phpunit --testsuite e2e",
         "phpstan": "phpstan analyse",
+        "check:nullable": "@php devups check:nullable",
         "post-install-cmd": "@php -r \"file_exists('config/constante.php') || copy('config/constante.example.php', 'config/constante.php');\"",
         "post-update-cmd": "@php -r \"file_exists('config/constante.php') || copy('config/constante.example.php', 'config/constante.php');\""
     }
