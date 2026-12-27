@@ -2,7 +2,7 @@
 
 namespace devupsfront\ModuleUser\Controller;
 
-use devupsfront\ModuleUser\Entity\Oauth_client;
+use devupsfront\ModuleOAuth\Entity\Oauth_client;
 use Google\Client;
 
 

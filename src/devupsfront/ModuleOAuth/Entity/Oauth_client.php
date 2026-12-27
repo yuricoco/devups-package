@@ -1,6 +1,6 @@
 <?php
 
-namespace devupsfront\ModuleUser\Entity;
+namespace devupsfront\ModuleOAuth\Entity;
 use JsonSerializable;
 use Model;
 
@@ -57,3 +57,6 @@ class Oauth_client extends Model implements JsonSerializable
 
 // ETAPE 5.2 (v8.0) : alias de compatibilite - voir TODO.md "LOT 5.2".
 class_alias(Oauth_client::class, 'Oauth_client');
+// Extraction ModuleOAuth (ex-ModuleUser) : alias de compatibilite pour une
+// reference directe residuelle a l'ancien FQCN - voir TODO.md.
+class_alias(Oauth_client::class, 'devupsfront\\ModuleUser\\Entity\\Oauth_client');

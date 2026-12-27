@@ -1,0 +1,8 @@
+{
+    "name": "ModuleOAuth",
+    "label": "Connexion tierce (OAuth)",
+    "icon": "fas fa-key",
+    "project": "devups",
+    "id": "99",
+    "listentity": []
+}

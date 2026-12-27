@@ -22,6 +22,7 @@ require 'devupscms/ModuleReporting/devupscms.modulereporting.php';
 require 'devupscms/ModuleLocation/devupscms.modulelocation.php';
 
 require 'devupsfront/ModuleUser/devupsfront.moduleuser.php';
+require 'devupsfront/ModuleOAuth/devupsfront.moduleoauth.php';
 
 // ETAPE 8.14 (v8.1) : chemin en variable (pas un require() litteral) -
 // src/devupstest/ est gitignore, absent en CI (voir
