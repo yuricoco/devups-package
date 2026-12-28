@@ -30293,106 +30293,106 @@ parameters:
 			path: src/devupscms/ModuleTree/Resource/views/admin/layout.blade.php
 
 		-
-			message: '#^Access to an undefined property devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:\$datatable\.$#'
+			message: '#^Access to an undefined property devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:\$datatable\.$#'
 			identifier: property.notFound
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
 			message: '#^Function t not found\.$#'
 			identifier: function.notFound
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:createAction\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:createAction\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:createAction\(\) has parameter \$oauth_client_form with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:createAction\(\) has parameter \$oauth_client_form with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:datatable\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:datatable\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:deleteAction\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:deleteAction\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:deleteAction\(\) has parameter \$id with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:deleteAction\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:deletegroupAction\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:deletegroupAction\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:deletegroupAction\(\) has parameter \$ids with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:deletegroupAction\(\) has parameter \$ids with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:detailView\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:detailView\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:detailView\(\) has parameter \$id with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:detailView\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:formView\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:formView\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:formView\(\) has parameter \$id with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:formView\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:listView\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:listView\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:updateAction\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:updateAction\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:updateAction\(\) has parameter \$id with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:updateAction\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Controller\\Oauth_clientController\:\:updateAction\(\) has parameter \$oauth_client_form with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Controller\\Oauth_clientController\:\:updateAction\(\) has parameter \$oauth_client_form with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Controller/Oauth_clientController.php
+			path: src/devupsfront/ModuleOAuth/Controller/Oauth_clientController.php
 
 		-
 			message: '#^Access to an undefined property devupsfront\\ModuleUser\\Controller\\UserController\:\:\$datatable\.$#'
@@ -30752,37 +30752,37 @@ parameters:
 			message: '#^Function t not found\.$#'
 			identifier: function.notFound
 			count: 11
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Datatable\\Oauth_clientTable\:\:__construct\(\) has parameter \$datatablemodel with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Datatable\\Oauth_clientTable\:\:__construct\(\) has parameter \$datatablemodel with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Datatable\\Oauth_clientTable\:\:__construct\(\) has parameter \$oauth_client with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Datatable\\Oauth_clientTable\:\:__construct\(\) has parameter \$oauth_client with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Datatable\\Oauth_clientTable\:\:builddetailtable\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Datatable\\Oauth_clientTable\:\:builddetailtable\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Datatable\\Oauth_clientTable\:\:buildindextable\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Datatable\\Oauth_clientTable\:\:buildindextable\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Datatable\\Oauth_clientTable\:\:init\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Datatable\\Oauth_clientTable\:\:init\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Datatable/Oauth_clientTable.php
+			path: src/devupsfront/ModuleOAuth/Datatable/Oauth_clientTable.php
 
 		-
 			message: '#^Function t not found\.$#'
@@ -30827,16 +30827,16 @@ parameters:
 			path: src/devupsfront/ModuleUser/Datatable/UserTable.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Entity\\Oauth_client\:\:__construct\(\) has parameter \$id with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Entity\\Oauth_client\:\:__construct\(\) has parameter \$id with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Entity/Oauth_client.php
+			path: src/devupsfront/ModuleOAuth/Entity/Oauth_client.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Entity\\Oauth_client\:\:getId\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Entity\\Oauth_client\:\:getId\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Entity/Oauth_client.php
+			path: src/devupsfront/ModuleOAuth/Entity/Oauth_client.php
 
 		-
 			message: '#^Method devupsfront\\ModuleUser\\Entity\\User\:\:__construct\(\) has parameter \$id with no type specified\.$#'
@@ -31028,31 +31028,79 @@ parameters:
 			message: '#^Function t not found\.$#'
 			identifier: function.notFound
 			count: 4
-			path: src/devupsfront/ModuleUser/Form/Oauth_clientForm.php
+			path: src/devupsfront/ModuleOAuth/Form/Oauth_clientForm.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Form\\Oauth_clientForm\:\:buildForm\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Form\\Oauth_clientForm\:\:buildForm\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Form/Oauth_clientForm.php
+			path: src/devupsfront/ModuleOAuth/Form/Oauth_clientForm.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Form\\Oauth_clientForm\:\:init\(\) has no return type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Form\\Oauth_clientForm\:\:init\(\) has no return type specified\.$#'
 			identifier: missingType.return
 			count: 1
-			path: src/devupsfront/ModuleUser/Form/Oauth_clientForm.php
+			path: src/devupsfront/ModuleOAuth/Form/Oauth_clientForm.php
 
 		-
-			message: '#^Method devupsfront\\ModuleUser\\Form\\Oauth_clientForm\:\:init\(\) has parameter \$action with no type specified\.$#'
+			message: '#^Method devupsfront\\ModuleOAuth\\Form\\Oauth_clientForm\:\:init\(\) has parameter \$action with no type specified\.$#'
 			identifier: missingType.parameter
 			count: 1
-			path: src/devupsfront/ModuleUser/Form/Oauth_clientForm.php
+			path: src/devupsfront/ModuleOAuth/Form/Oauth_clientForm.php
 
 		-
-			message: '#^Property devupsfront\\ModuleUser\\Form\\Oauth_clientForm\:\:\$oauth_client has no type specified\.$#'
+			message: '#^Property devupsfront\\ModuleOAuth\\Form\\Oauth_clientForm\:\:\$oauth_client has no type specified\.$#'
 			identifier: missingType.property
 			count: 1
-			path: src/devupsfront/ModuleUser/Form/Oauth_clientForm.php
+			path: src/devupsfront/ModuleOAuth/Form/Oauth_clientForm.php
+
+		-
+			message: '#^Method ModuleOAuth\:\:__construct\(\) has parameter \$route with no type specified\.$#'
+			identifier: missingType.parameter
+			count: 1
+			path: src/devupsfront/ModuleOAuth/ModuleOAuth.php
+
+		-
+			message: '#^Method ModuleOAuth\:\:helloService\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupsfront/ModuleOAuth/ModuleOAuth.php
+
+		-
+			message: '#^Method ModuleOAuth\:\:layoutView\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupsfront/ModuleOAuth/ModuleOAuth.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: src/devupsfront/ModuleOAuth/Resource/views/admin/layout.blade.php
+
+		-
+			message: '#^Function script\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupsfront/ModuleOAuth/Resource/views/admin/layout.blade.php
+
+		-
+			message: '#^Function style\(\) has no return type specified\.$#'
+			identifier: missingType.return
+			count: 1
+			path: src/devupsfront/ModuleOAuth/Resource/views/admin/layout.blade.php
+
+		-
+			message: '#^Method Router\:\:manageServe\(\) invoked with 0 parameters, 1 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: src/devupsfront/ModuleOAuth/index.php
+
+		-
+			message: '#^Method Router\:\:manageServe\(\) invoked with 0 parameters, 1 required\.$#'
+			identifier: arguments.count
+			count: 1
+			path: src/devupsfront/ModuleOAuth/services.php
 
 		-
 			message: '#^Call to an undefined static method devupsfront\\ModuleUser\\Form\\UserForm\:\:getFormData\(\)\.$#'

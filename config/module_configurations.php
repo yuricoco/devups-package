@@ -307,14 +307,14 @@ return array (
       ),
     ),
   ),
-  'ModuleUser' => 
+  'ModuleUser' =>
   array (
     'name' => 'ModuleUser',
     'label' => 'Utilisateurs',
     'icon' => 'fas fa-users',
-    'entities' => 
+    'entities' =>
     array (
-      0 => 
+      0 =>
       array (
         'path' => 'devupsfront/ModuleUser/',
         'module' => 'ModuleUser',
@@ -323,13 +323,22 @@ return array (
         'namespace' => 'devupsfront\\ModuleUser\\Entity\\',
         'component' => 'devupsfront',
       ),
-      1 => 
+    ),
+  ),
+  'ModuleOAuth' =>
+  array (
+    'name' => 'ModuleOAuth',
+    'label' => 'Connexion tierce (OAuth)',
+    'icon' => 'fas fa-key',
+    'entities' =>
+    array (
+      0 =>
       array (
-        'path' => 'devupsfront/ModuleUser/',
-        'module' => 'ModuleUser',
+        'path' => 'devupsfront/ModuleOAuth/',
+        'module' => 'ModuleOAuth',
         'name' => 'Oauth_client',
         'label' => 'Oauth_client',
-        'namespace' => 'devupsfront\\ModuleUser\\Entity\\',
+        'namespace' => 'devupsfront\\ModuleOAuth\\Entity\\',
         'component' => 'devupsfront',
       ),
     ),

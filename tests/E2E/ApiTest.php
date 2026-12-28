@@ -52,6 +52,30 @@ final class ApiTest extends HttpTestCase
         }
     }
 
+    public function testGoogleAuthRejectsAMissingToken(): void
+    {
+        $res = $this->request('POST', 'api/user/googleAuth', [], [], true);
+        $this->assertSame(400, $res['status']);
+        $this->assertSame('Token manquant', $this->json($res)['error']);
+        $this->assertNoServerError('POST api/user/googleAuth');
+    }
+
+    public function testAppleAuthRejectsAMissingToken(): void
+    {
+        $res = $this->request('POST', 'api/user/appleAuth', [], [], true);
+        $this->assertSame(400, $res['status']);
+        $this->assertSame('Token manquant', $this->json($res)['error']);
+        $this->assertNoServerError('POST api/user/appleAuth');
+    }
+
+    public function testAppleAuthRejectsAMalformedToken(): void
+    {
+        $res = $this->request('POST', 'api/user/appleAuth', ['identityToken' => 'not-a-jwt'], [], true);
+        $this->assertSame(400, $res['status']);
+        $this->assertSame('Token invalide format', $this->json($res)['error']);
+        $this->assertNoServerError('POST api/user/appleAuth');
+    }
+
     public function testOpenApiDocumentIsValidJson(): void
     {
         $res = $this->get('documentation/api.php');

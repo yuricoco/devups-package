@@ -144,7 +144,7 @@ class Tree_lang extends \devupscms\ModuleTree\Entity\Tree_lang
 {
 }
 
-class Oauth_client extends \devupsfront\ModuleUser\Entity\Oauth_client
+class Oauth_client extends \devupsfront\ModuleOAuth\Entity\Oauth_client
 {
 }
 
@@ -469,7 +469,7 @@ class UserFrontController extends \devupsfront\ModuleUser\Controller\UserFrontCo
 {
 }
 
-class Oauth_clientController extends \devupsfront\ModuleUser\Controller\Oauth_clientController
+class Oauth_clientController extends \devupsfront\ModuleOAuth\Controller\Oauth_clientController
 {
 }
 
@@ -477,7 +477,7 @@ class UserTable extends \devupsfront\ModuleUser\Datatable\UserTable
 {
 }
 
-class Oauth_clientTable extends \devupsfront\ModuleUser\Datatable\Oauth_clientTable
+class Oauth_clientTable extends \devupsfront\ModuleOAuth\Datatable\Oauth_clientTable
 {
 }
 
@@ -485,7 +485,7 @@ class UserForm extends \devupsfront\ModuleUser\Form\UserForm
 {
 }
 
-class Oauth_clientForm extends \devupsfront\ModuleUser\Form\Oauth_clientForm
+class Oauth_clientForm extends \devupsfront\ModuleOAuth\Form\Oauth_clientForm
 {
 }
 

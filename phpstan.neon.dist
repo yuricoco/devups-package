@@ -90,3 +90,21 @@ parameters:
     # l'analyse statique de require(), qui ne voit que le chemin litteral.
     # Permanent et independant du poste (contrairement a une entree de
     # baseline, jamais tributaire de ce qui existe sur le disque local).
+    #
+    # ModuleOAuth (etape 4/5, v8.1) : google/apiclient est passe de
+    # `require` a `suggest` (composer.json) - un `composer install` propre
+    # (CI, ou tout poste ou le package n'a jamais ete installe) n'a plus
+    # les classes Google\Client / Google\Auth\Credentials\*, utilisees
+    # uniquement si OAUTH_ENABLED=true. Sans ignoreErrors ici, phpstan
+    # echoue des que le package est absent (class.notFound) - mais une
+    # entree de baseline classique echouerait a l'inverse des que le
+    # package EST installe (erreur "ignoree" introuvable -> unmatched).
+    # reportUnmatched: false tranche les deux sens : ignore l'erreur si le
+    # package est absent, ne se plaint pas si elle n'apparait pas (package
+    # installe localement, cf. plan ModuleOAuth etape 4/5 - ne pas le
+    # desinstaller dans ce lot).
+    ignoreErrors:
+        -
+            message: '#^(Instantiated class|Call to method \w+\(\) on an unknown class) Google\\(Client|Auth\\Credentials\\ServiceAccountCredentials)\b.*$#'
+            identifier: class.notFound
+            reportUnmatched: false

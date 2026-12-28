@@ -1,8 +1,8 @@
 <?php
 
-namespace devupsfront\ModuleUser\Form;
+namespace devupsfront\ModuleOAuth\Form;
 
-use devupsfront\ModuleUser\Entity\Oauth_client;
+use devupsfront\ModuleOAuth\Entity\Oauth_client;
 
 class Oauth_clientForm extends \FormManager
 {

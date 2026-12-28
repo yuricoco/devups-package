@@ -1,9 +1,9 @@
 <?php
 
-namespace devupsfront\ModuleUser\Datatable;
+namespace devupsfront\ModuleOAuth\Datatable;
 
 use dclass\devups\Datatable\Datatable as Datatable;
-use devupsfront\ModuleUser\Entity\Oauth_client;
+use devupsfront\ModuleOAuth\Entity\Oauth_client;
 
 class Oauth_clientTable extends Datatable
 {

@@ -481,24 +481,36 @@ return array (
     'namespace_name' => 'devupsfront\\ModuleUser\\Entity\\User',
     'component' => 'devupsfront',
   ),
-  'devupsfront\\ModuleUser\\Entity\\Oauth_client' => 
+  // Extraction ModuleOAuth (ex-ModuleUser) : cle historique conservee pour
+  // toute reference serialisee a l'ancien FQCN - voir TODO.md.
+  'devupsfront\\ModuleUser\\Entity\\Oauth_client' =>
   array (
-    'path' => 'devupsfront/ModuleUser/',
-    'module' => 'ModuleUser',
+    'path' => 'devupsfront/ModuleOAuth/',
+    'module' => 'ModuleOAuth',
     'name' => 'Oauth_client',
     'label' => 'Oauth_client',
-    'namespace' => 'devupsfront\\ModuleUser\\Entity\\',
-    'namespace_name' => 'devupsfront\\ModuleUser\\Entity\\Oauth_client',
+    'namespace' => 'devupsfront\\ModuleOAuth\\Entity\\',
+    'namespace_name' => 'devupsfront\\ModuleOAuth\\Entity\\Oauth_client',
     'component' => 'devupsfront',
   ),
-  'Oauth_client' => 
+  'devupsfront\\ModuleOAuth\\Entity\\Oauth_client' =>
   array (
-    'path' => 'devupsfront/ModuleUser/',
-    'module' => 'ModuleUser',
+    'path' => 'devupsfront/ModuleOAuth/',
+    'module' => 'ModuleOAuth',
     'name' => 'Oauth_client',
     'label' => 'Oauth_client',
-    'namespace' => 'devupsfront\\ModuleUser\\Entity\\',
-    'namespace_name' => 'devupsfront\\ModuleUser\\Entity\\Oauth_client',
+    'namespace' => 'devupsfront\\ModuleOAuth\\Entity\\',
+    'namespace_name' => 'devupsfront\\ModuleOAuth\\Entity\\Oauth_client',
+    'component' => 'devupsfront',
+  ),
+  'Oauth_client' =>
+  array (
+    'path' => 'devupsfront/ModuleOAuth/',
+    'module' => 'ModuleOAuth',
+    'name' => 'Oauth_client',
+    'label' => 'Oauth_client',
+    'namespace' => 'devupsfront\\ModuleOAuth\\Entity\\',
+    'namespace_name' => 'devupsfront\\ModuleOAuth\\Entity\\Oauth_client',
     'component' => 'devupsfront',
   ),
   'devupstest\\ModuleTest\\Entity\\Project' => 
